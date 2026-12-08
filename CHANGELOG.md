@@ -4,6 +4,11 @@ All notable changes to Ondari (called Round Table before 0.14.0) are listed here
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- **Helper jobs always went to the first AI.** Refresh with AI, Draft summary, the knowledge brief and the commit
+  message now go to the AIs at this table in turn, so none of them is "the main one".
+### Added
+- Bug-report and idea forms on GitHub (English and Spanish).
 
 ## [0.14.0] - 2026-12-08
 ### Changed

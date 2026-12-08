@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: User guide / Guía de uso
+    url: https://github.com/alfredo-apa/Ondari/blob/main/docs/user-guide.md
+    about: How each feature works. / Cómo funciona cada función.
+  - name: Troubleshooting / Solución de problemas
+    url: https://github.com/alfredo-apa/Ondari/blob/main/docs/troubleshooting.md
+    about: Common problems and fixes. / Problemas comunes y cómo resolverlos.

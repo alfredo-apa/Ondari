@@ -8,7 +8,7 @@ Open an issue with:
 
 - your Ondari version (shown next to the name), Windows version, and which AIs you use;
 - what you did, what you expected, and what happened (a screenshot helps);
-- the last lines of `ondari.log` from the program folder, if there's an error.
+- the last lines of `ondari.log` (in `%LOCALAPPDATA%\Ondari`), if there's an error.
 
 Remove personal paths, names and anything private first. Security problems: see [SECURITY.md](SECURITY.md).
 

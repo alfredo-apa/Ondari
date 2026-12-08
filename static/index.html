@@ -728,9 +728,16 @@ function setFeat(i, patch){ const f = (state.project.overview?.features||[]).sli
 function delFeat(i){ const f = (state.project.overview?.features||[]).slice(); f.splice(i,1); saveOverview({features:f}); }
 function addFeat(){ const v = $("newFeat").value.trim(); if(!v) return; saveOverview({features:[...(state.project.overview?.features||[]), {name:v, status:"planned", notes:""}]}); }
 function delDec(id){ saveOverview({decisions:(state.project.overview?.decisions||[]).filter(d=>d.id!==id)}); }
-async function refreshOverview(btn){
+// One-off jobs (overview, summary, briefs, commit messages) go to the AIs in turn, so none of them is "the main one".
+// Only the AIs switched on at this table take part; if none is, all enabled AIs do.
+function helperSeat(){
   const seats = state.settings.seats.filter(s=>s.enabled);
-  const who = seats.find(s=>state.active.has(s.id)) || seats[0];
+  const here = seats.filter(s=>state.active.has(s.id)), pool = here.length ? here : seats;
+  let n = 0; try{ n = +localStorage.getItem("rt-helper-turn") || 0; localStorage.setItem("rt-helper-turn", n+1); }catch(e){ n = state.helperTurn = (state.helperTurn||0)+1; }
+  return pool[n % pool.length];
+}
+async function refreshOverview(btn){
+  const who = helperSeat();
   btn.disabled = true; btn.textContent = tr("Reading the project…");
   let r; try{ r = await api("POST",`projects/${state.project.id}/overview/draft`,{seat:who.id}); }catch(e){ btn.disabled=false; btn.textContent=tr("Refresh with AI"); return fail(e); }
   btn.disabled = false; btn.textContent = tr("Refresh with AI");
@@ -1017,8 +1024,7 @@ async function createProject(){
   await loadProjects(); await openProject(p.id); await newSession();
 }
 async function draftSummary(btn){
-  const seats = state.settings.seats.filter(s=>s.enabled);
-  const who = seats.find(s=>state.active.has(s.id)) || seats[0];
+  const who = helperSeat();
   btn.disabled = true; btn.textContent = "Drafting…";
   try{ const r = await api("POST",`projects/${state.project.id}/summary/draft`,{seat:who.id}); $("pSum").value = r.summary; toast("Draft ready. Review it, then Save"); }
   catch(e){ fail(e); }
@@ -1050,8 +1056,7 @@ async function toggleK(n, on){
 }
 async function delK(n){ if(!confirm("Delete "+decodeURIComponent(n)+"?")) return; await api("DELETE",`projects/${state.project.id}/knowledge/${n}`).catch(fail); refreshProject(); }
 async function condenseK(n){
-  const seats = state.settings.seats.filter(s=>s.enabled);
-  const who = seats.find(s=>state.active.has(s.id)) || seats[0];
+  const who = helperSeat();
   toast(`${who.name} is writing a brief…`);
   try{ const r = await api("POST",`projects/${state.project.id}/knowledge/${n}/condense`,{seat:who.id}); toast("Created "+r.name+" (original turned off)"); }catch(e){ fail(e); }
   refreshProject();
@@ -1135,7 +1140,7 @@ async function showDiff(k){
 }
 async function suggestCommit(group, btn){
   const files = selectedFiles(); if(!files.length) return toast(tr("Select at least one file"));
-  const seats = state.settings.seats.filter(s=>s.enabled), who = seats.find(s=>state.active.has(s.id)) || seats[0];
+  const who = helperSeat();
   const label = btn.textContent; btn.disabled = true; btn.textContent = `${who.name} ${tr("is reading the changes…")}`;
   let r; try{ r = await api("POST",`projects/${state.project.id}/git/suggest`,{index:window._ci, files, group, seat:who.id}); }
   catch(e){ btn.disabled=false; btn.textContent=label; return fail(e); }

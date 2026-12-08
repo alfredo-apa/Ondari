@@ -1,0 +1,56 @@
+name: Something isn't working / Algo no funciona
+description: Report a bug in Ondari. / Reporta un error en Ondari.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing Ondari! Please remove personal paths, names and anything private before posting.
+        ¡Gracias por probar Ondari! Quita rutas, nombres y cualquier dato privado antes de publicar.
+        Security problems: please don't post them here, see [SECURITY.md](../blob/main/SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / ¿Qué pasó?
+      description: What you did, what you expected, and what happened instead. A screenshot helps a lot.
+      placeholder: |
+        1. I opened a round table and pressed Send…
+        2. I expected…
+        3. Instead…
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Ondari version / Versión de Ondari
+      description: Shown next to the name, top left. / Aparece junto al nombre, arriba a la izquierda.
+      placeholder: "0.14.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Windows version / Versión de Windows
+      options: ["Windows 11", "Windows 10", "Other / Otro"]
+    validations:
+      required: true
+  - type: checkboxes
+    id: ais
+    attributes:
+      label: Which AIs do you use? / ¿Qué IAs usas?
+      options:
+        - label: Claude Code (Claude plan)
+        - label: Codex (ChatGPT plan)
+        - label: Gemini / Antigravity
+        - label: An API key / Una clave de API
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen? / ¿Dónde pasó?
+      options: ["Desktop app / App de escritorio", "Browser tab / Pestaña del navegador", "Phone / Teléfono", "Guest link / Enlace de invitado", "Installing / Al instalar"]
+  - type: textarea
+    id: log
+    attributes:
+      label: Error or log / Error o registro
+      description: If there was an error, paste it here, or the last lines of `ondari.log` in `%LOCALAPPDATA%\Ondari`.
+      render: text
