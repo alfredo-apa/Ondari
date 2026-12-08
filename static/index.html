@@ -1,0 +1,1701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ondari</title>
+<link rel="icon" type="image/png" href="/icons/favicon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#12131c">
+<link rel="apple-touch-icon" href="/icons/app-192.png">
+<script src="/i18n.js"></script>
+<style>
+:root{
+  --bg:#f5f6fb; --panel:#ffffff; --ink:#1b1d2e; --muted:#676b85; --line:#e2e4f0;
+  --accent:#5b4fe0; --accent-ink:#fff; --soft:#eef0f8; --danger:#b3343f;
+  --grad: linear-gradient(135deg,#3b8bf6 0%,#7c5cf0 100%);
+  --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+:root[data-theme=dark]{ --bg:#0c0f1f; --panel:#12162b; --ink:#e7e9f7; --muted:#949bc4; --line:#252b4d; --soft:#1a1f3b; --accent:#8f9bff; --accent-ink:#0c0f1f; --danger:#f08a94; color-scheme:dark; }
+:root[data-theme=dark] .modal-bg{background:#000a}
+.setup{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px;font-size:13px}
+.setup code{font-family:var(--mono);background:var(--soft);padding:1px 5px;border-radius:4px;font-size:12px}
+.ok{color:var(--accent);font-weight:600}.bad{color:var(--danger);font-weight:600}
+.toggle{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--muted);cursor:pointer}
+.toggle input{width:auto}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,"Segoe UI",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 10px}
+button:hover{border-color:var(--muted)}
+button.primary{background:var(--grad);color:#fff;border-color:transparent}
+button.primary:hover{filter:brightness(1.08);border-color:transparent}
+.seatbadge{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;color:#fff;font-size:10px;font-weight:700;flex:none;margin-right:2px}
+.ic{width:18px;height:18px;vertical-align:-4px;flex:none}
+.ic.sm{width:15px;height:15px;vertical-align:-3px}
+.ic.lg{width:22px;height:22px}
+button .ic{margin-right:5px}
+button.iconly .ic{margin:0}
+aside h1{display:flex;align-items:center;gap:8px}
+aside h1 img{width:30px;height:30px;border-radius:7px}
+button.ghost{border-color:transparent;background:transparent}
+button.small{padding:2px 8px;font-size:12px}
+input,select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 8px;width:100%}
+textarea{resize:vertical}
+label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+.app{display:grid;grid-template-columns:250px 1fr 340px;height:100vh}
+.app.noproj{grid-template-columns:250px 1fr 0}
+.mtop{display:none}
+#scrim{display:none}
+body.noai .ai-only{display:none!important}
+body.noaiproj .ai-proj{display:none!important}
+#aiSel{width:auto;font-size:12.5px;padding:4px 6px}
+body.remote .local-only{display:none!important}
+@media (max-width: 820px){
+  .app,.app.noproj{grid-template-columns:1fr;height:100dvh}
+  aside{position:fixed;top:0;bottom:0;left:0;width:min(86vw,330px);z-index:50;transform:translateX(-105%);transition:transform .2s;box-shadow:0 0 40px rgba(0,0,0,.35)}
+  .side{position:fixed;top:0;bottom:0;right:0;width:min(92vw,400px);z-index:50;transform:translateX(105%);transition:transform .2s;box-shadow:0 0 40px rgba(0,0,0,.35);overflow:auto}
+  body.navOpen aside, body.sideOpen .side{transform:none}
+  body.navOpen #scrim, body.sideOpen #scrim{display:block}
+  #scrim{display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:45}
+  .mtop{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--panel)}
+  .mtop b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bar{padding:6px 10px;flex-wrap:wrap}
+  .bar input.title{display:none}   /* the phone shows the title in the top bar */
+  .bar .small{font-size:12px}
+  .msgs{padding:10px}
+  .composer{padding:8px}
+  .composer textarea{min-height:52px;font-size:16px}
+  .composer select{max-width:42vw;font-size:13px}
+  .composer .toggle{font-size:12px}
+  .imgs img{max-width:70vw}
+  .modal,.modal.wide{width:100vw;max-width:100vw;max-height:94dvh;border-radius:14px 14px 0 0;margin-top:auto}
+  .modal-bg{align-items:flex-end}
+  .permrow{grid-template-columns:1fr}
+  .qopts .small{font-size:14px;padding:8px 10px}
+}
+aside{border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+aside .top{padding:14px;border-bottom:1px solid var(--line)}
+aside h1{font-size:17px;margin:0 0 10px;letter-spacing:.2px}
+aside h1 span{color:var(--muted);font-weight:400}
+.row{display:flex;gap:6px;align-items:center}
+.row.wrap{flex-wrap:wrap}
+.grow{flex:1}
+.list{overflow:auto;padding:8px;flex:1}
+.sect{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:12px 6px 4px}
+.item{padding:6px 8px;border-radius:8px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item:hover{background:var(--soft)}
+.item.active{background:var(--soft);font-weight:600}
+.item.sub{padding-left:18px;font-size:13px}
+main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
+#jumpNew{position:absolute;left:50%;transform:translateX(-50%);bottom:170px;z-index:20;box-shadow:0 4px 16px rgba(0,0,0,.25)}
+.bar{display:flex;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.bar input.title{border-color:transparent;font-weight:600;font-size:15px;background:transparent;min-width:180px}
+.bar{flex-wrap:wrap}
+.bar input.title:focus{border-color:var(--line)}
+.msgs{flex:1;overflow:auto;padding:18px 0}
+.msg{max-width:860px;margin:0 auto 14px;padding:0 20px}
+.msg .who{font-size:12px;font-weight:600;display:flex;gap:8px;align-items:center;margin-bottom:4px}
+.msg .who .dot{width:9px;height:9px;border-radius:50%}
+.msg .who .meta{color:var(--muted);font-weight:400}
+.msg .who .tools{margin-left:auto;opacity:0;transition:.15s}
+.msg:hover .who .tools{opacity:1}
+.bubble{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--c,var(--line));border-radius:10px;padding:10px 14px;overflow-x:auto}
+.msg.user .bubble{background:var(--soft);border-left-color:var(--muted)}
+.msg.error .bubble{border-left-color:var(--danger);color:var(--danger)}
+.bubble p{margin:.4em 0}
+.bubble pre{background:var(--soft);padding:10px;border-radius:8px;overflow:auto;position:relative;font:12.5px/1.45 var(--mono)}
+.bubble code{font-family:var(--mono);font-size:12.5px;background:var(--soft);padding:1px 4px;border-radius:4px}
+.bubble pre code{background:none;padding:0}
+.bubble pre button{position:absolute;top:6px;right:6px}
+.bubble h1,.bubble h2,.bubble h3,.bubble h4{margin:.7em 0 .3em;font-size:1.05em}
+.bubble table{border-collapse:collapse}.bubble td,.bubble th{border:1px solid var(--line);padding:3px 8px}
+.thinking{color:var(--muted);font-style:italic}
+.empty{max-width:620px;margin:12vh auto;color:var(--muted);text-align:center;padding:0 20px}
+.empty h2{color:var(--ink);font-weight:600}
+.composer{border-top:1px solid var(--line);background:var(--panel);padding:10px 16px}
+.composer textarea{min-height:64px;max-height:40vh}
+.composer.drop{outline:2px dashed var(--accent);outline-offset:-6px}
+.imgs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.imgs .im{position:relative;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--soft)}
+.imgs img{display:block;max-width:260px;max-height:200px;cursor:zoom-in}
+.imgs .cap{font-size:11.5px;padding:3px 6px;color:var(--muted);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.imgs .x{position:absolute;top:3px;right:3px;padding:0 6px}
+#imgTray img{max-width:90px;max-height:70px}
+.mention{position:absolute;z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.25);padding:4px;min-width:220px}
+.mention div{padding:6px 8px;border-radius:6px;cursor:pointer;display:flex;gap:6px;align-items:center}
+.mention div.on,.mention div:hover{background:var(--soft)}
+.at{color:var(--accent);font-weight:600}
+.spin{display:inline-block;animation:rtspin 2s linear infinite;font-size:11px}
+@keyframes rtspin{to{transform:rotate(360deg)}}
+.chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:99px;padding:3px 10px;cursor:pointer;user-select:none;font-size:13px}
+.chip .dot{width:8px;height:8px;border-radius:50%}
+.chip.off{opacity:.4}
+.composer select{width:auto}
+.side{border-left:1px solid var(--line);background:var(--panel);overflow:auto;padding:14px}
+.side h3{font-size:13px;margin:18px 0 6px;display:flex;align-items:center;gap:6px}
+.side h3:first-child{margin-top:0}
+.kf{display:flex;gap:6px;align-items:center;padding:4px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.kf .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.kf .n:hover{text-decoration:underline}
+.kf.off .n{color:var(--muted);text-decoration:line-through}
+.kf input[type=checkbox]{width:auto}
+.hint{font-size:12px;color:var(--muted)}
+.stat{font-size:12px;color:var(--muted);background:var(--soft);border-radius:8px;padding:6px 8px;margin-top:8px}
+.modal-bg{position:fixed;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;z-index:10}
+.modal{background:var(--panel);border-radius:12px;padding:18px;width:min(760px,94vw);max-height:90vh;overflow:auto;box-shadow:0 10px 40px #0004}
+.modal h2{margin:0 0 6px;font-size:17px}
+.modal.wide{width:min(900px,96vw)}
+.shield{font-size:11px;margin-left:2px;opacity:.85}
+.permrow{display:grid;grid-template-columns:150px 1fr;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
+.permrow select{width:auto}
+.seatcard{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:10px}
+.seatcard .row > *{min-width:0}
+.aigrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.aicard{justify-content:flex-start;text-align:left;gap:10px;padding:8px 10px;white-space:normal;align-items:flex-start}
+.aicard:hover{border-color:var(--accent)}
+.aicard .seatbadge{margin-top:2px}
+.convlist{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:8px}
+.convlist label{display:flex;gap:8px;align-items:center;margin:0;padding:5px 8px;color:var(--ink);font-size:13px;border-bottom:1px solid var(--line)}
+.convlist label input{width:auto}
+.convlist .g{color:var(--muted);font-size:11px}
+.qcard{margin-top:8px;border:1px solid var(--accent);border-radius:10px;padding:10px 12px;background:var(--soft)}
+.qcard.done{border-color:var(--line);font-size:13px;color:var(--muted);padding:6px 12px}
+.qhead{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.q{padding:8px 0;border-top:1px dashed var(--line)}
+.qtext{font-weight:600}
+.qopts{margin:6px 0}
+.qopt.sel{background:var(--grad);color:#fff;border-color:transparent}
+.sidetabs{display:flex;gap:4px;margin:-4px 0 12px;border-bottom:1px solid var(--line)}
+.sidetabs button{border:none;border-bottom:2px solid transparent;border-radius:0;background:none;padding:6px 10px;color:var(--muted)}
+.sidetabs button.on{border-bottom-color:var(--accent);color:var(--ink);font-weight:600}
+.feat{display:flex;gap:6px;align-items:center;padding:3px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.feat select{width:auto;padding:2px 4px;font-size:12px}
+.feat .n{flex:1;min-width:0}
+.feat .n input{border-color:transparent;background:transparent;padding:2px 4px}
+.feat .n input:focus{border-color:var(--line)}
+.st-done{color:#2e9e6a}.st-in_progress{color:#c88a12}.st-planned{color:var(--muted)}
+.dec{font-size:13px;padding:5px 0;border-bottom:1px dashed var(--line)}
+.ovsum{font-size:13.5px;background:var(--soft);border-radius:8px;padding:8px 10px}
+#banner{max-width:860px;margin:0 auto;width:100%}
+.req{display:flex;gap:8px;align-items:center;margin:8px 20px 0;padding:8px 12px;border:1px solid var(--accent);border-radius:10px;background:var(--soft);font-size:13px}
+.msg.guest .bubble{border-left-color:var(--accent)}
+.badge{font-size:11px;border:1px solid var(--line);border-radius:99px;padding:0 7px;color:var(--muted);font-weight:500}
+.gcard{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
+.gcard .row{flex-wrap:wrap}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;z-index:20}
+</style>
+</head>
+<body>
+<div class="app noproj" id="app">
+  <aside>
+    <div class="top">
+      <h1><img src="/icons/app-64.png" alt="">Ondari <span id="verTag" class="notr" title="Version"></span></h1>
+      <div class="row">
+        <button class="primary grow" onclick="newProject()"><img class="ic" src="/icons/new-project.png" alt="" style="filter:brightness(0) invert(1)">Project</button>
+        <button onclick="openImport()" title="Import Claude / ChatGPT exports"><img class="ic" src="/icons/import.png" alt="">Import</button>
+        <button class="iconly" onclick="openSettings()" title="Seats, sign-in check and settings"><img class="ic" src="/icons/settings.png" alt="Settings"></button>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <button class="small ghost" id="themeBtn" onclick="cycleTheme()" title="Theme">◐ Auto</button>
+        <button class="small ghost" id="langBtn" onclick="cycleLang()" title="Language / Idioma"></button>
+      </div>
+    </div>
+    <div class="list" id="nav"></div>
+  </aside>
+
+  <main>
+    <div class="mtop"><button class="small" onclick="document.body.classList.toggle('navOpen')" aria-label="Menu">☰</button><b id="mTitle" class="notr">Ondari</b><button class="small" onclick="document.body.classList.toggle('sideOpen')" title="Overview">ⓘ</button></div>
+    <div class="bar" id="bar" style="display:none">
+      <input class="title grow" id="sessTitle" onchange="renameSession(this.value)">
+      <select id="aiSel" onchange="setTableAi(this.value)" title="AIs in this round table"></select>
+      <button class="small local-only ai-only" onclick="continueIn('claude')" title="Open this round table in Claude Code, in a terminal, with all its context">↗ Claude Code</button>
+      <button class="small local-only ai-only" onclick="continueIn('codex')" title="Open this round table in Codex, in a terminal, with all its context">↗ Codex</button>
+      <button class="small" onclick="exportSession()"><img class="ic sm" src="/icons/export.png" alt="">Export .md</button>
+      <button class="small" onclick="openShare()"><img class="ic sm" src="/icons/team.png" alt="">Share</button>
+      <button class="small" onclick="deleteSession()">Delete</button>
+    </div>
+    <div id="banner"></div>
+    <div class="msgs" id="msgs"></div>
+    <div class="composer" id="composer" style="display:none">
+      <textarea id="input" placeholder="Ask the table… Type @ to call one AI. Paste or drop images and documents. (Ctrl+Enter to send)"></textarea>
+      <div id="imgTray" class="imgs" style="margin-top:4px"></div>
+      <input type="file" id="imgUp" accept="image/*,.pdf,.docx,.xlsx,.xlsm,.pptx,.odt,.ods,.odp,.rtf,.txt,.md,.csv,.json,.xml,.html" multiple style="display:none" onchange="attachFiles(this.files);this.value=''">
+      <div class="row wrap" style="margin-top:8px">
+        <button class="small" onclick="$('imgUp').click()" title="Attach images or documents: PDF, Word, Excel, PowerPoint… (or paste / drop them)">📎</button>
+        <button class="small ai-only" onclick="makeImage()" title="Ask an AI to create an image from your text">🎨</button>
+        <div id="seatChips" class="row wrap ai-only"></div>
+        <label class="toggle ai-only" title="Claude Code and Codex may change files in the linked repo (never commits). Off = read-only."><input type="checkbox" id="allowEdits" checked onchange="editsChanged()"> Let them edit files</label>
+        <span class="grow"></span>
+        <select id="mode" class="ai-only" title="Round table: each builds on the last · Team up: split the work, each does a part, one combines · Independent: answer without seeing each other · Debate: several rounds of responding to each other" onchange="modeChanged()">
+          <option value="round">Round table</option>
+          <option value="team">Team up</option>
+          <option value="independent">Independent</option>
+          <option value="debate">Debate</option>
+          <option value="single">First seat only (seat order)</option>
+          <option value="quick">Quick answer</option>
+        </select>
+        <select id="rounds" class="ai-only" title="Debate rounds" style="display:none">
+          <option>2</option><option selected>3</option><option>4</option>
+        </select>
+        <select id="synth" class="ai-only" title="Who writes a final merged answer"></select>
+        <button id="answerBtn" class="ai-only" style="display:none" onclick="send(true)" title="Let the AIs reply to the guest's message"><img class="ic sm" src="/icons/round-table.png" alt="">Let the table answer</button>
+        <button id="stopBtn" class="ai-only" style="display:none" onclick="stopRun()" title="Stop this round after the answer being written now">■ Stop</button>
+        <button class="primary" id="sendBtn" onclick="send()">Send</button>
+      </div>
+    </div>
+  </main>
+
+  <section class="side" id="side"></section>
+</div>
+<div id="scrim" onclick="document.body.classList.remove('navOpen','sideOpen')"></div>
+<div id="modalRoot"></div>
+
+<script>
+/* theme: system / light / dark, remembered on this PC */
+function applyTheme(){
+  const pref = localStorage.getItem("rt-theme") || "system";
+  const dark = pref==="dark" || (pref==="system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  const b = document.getElementById("themeBtn"); if(b) b.textContent = {system:"◐ Auto",light:"☀ Light",dark:"☾ Dark"}[pref];
+}
+function cycleTheme(){ const o=["system","light","dark"], c=localStorage.getItem("rt-theme")||"system"; localStorage.setItem("rt-theme", o[(o.indexOf(c)+1)%3]); applyTheme(); }
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+function cycleLang(){ const o=["auto","en","es"]; rtSetLang(o[(o.indexOf(rtLangPref())+1)%3]); }
+document.addEventListener("DOMContentLoaded", () => { const b=document.getElementById("langBtn"); if(b) b.textContent = "🌐 " + ({auto:"Auto",en:"English",es:"Español"}[rtLangPref()]); });
+applyTheme();
+const state = { settings:null, projects:[], project:null, sessions:[], session:null, active:new Set(), busy:false };
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function api(method, path, body){
+  const r = await fetch("/api/" + path, {method, headers:{"content-type":"application/json"}, body: body ? JSON.stringify(body) : undefined});
+  const j = await r.json().catch(() => ({error: r.statusText}));
+  if(!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+function toast(t){ const d=document.createElement("div"); d.className="toast"; d.textContent=t; document.body.appendChild(d); setTimeout(()=>d.remove(),2600); }
+function fail(e){ console.error(e); toast(e.message || String(e)); }
+
+/* ---------- tiny markdown ---------- */
+function md(src){
+  const blocks = [];
+  src = String(src||"").replace(/```([\w+#.-]*)\n?([\s\S]*?)```/g, (_, lang, code) => { blocks.push({lang, code}); return `\u0000${blocks.length-1}\u0000`; });
+  let html = esc(src);
+  html = html.replace(/`([^`\n]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, "$1<em>$2</em>")
+    .replace(/(^|\s)_([^_\n]+)_(?=\s|$|[.,;:!?])/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const lines = html.split("\n"); let out = [], list = null, para = [];
+  const flushP = () => { if(para.length){ out.push("<p>"+para.join("<br>")+"</p>"); para=[]; } };
+  const flushL = () => { if(list){ out.push(`</${list}>`); list=null; } };
+  for(let i=0;i<lines.length;i++){
+    const l = lines[i];
+    let m;
+    if(/^\u0000\d+\u0000$/.test(l.trim())){ flushP(); flushL(); out.push(l.trim()); continue; }
+    if(m = l.match(/^(#{1,4})\s+(.*)/)){ flushP(); flushL(); out.push(`<h${m[1].length+1}>${m[2]}</h${m[1].length+1}>`); continue; }
+    if(/^\|.*\|\s*$/.test(l) && i+1<lines.length && /^\|[\s:|-]+\|\s*$/.test(lines[i+1])){
+      flushP(); flushL();
+      const row = s => s.trim().replace(/^\||\|$/g,"").split("|").map(c=>c.trim());
+      let t = "<table><tr>" + row(l).map(c=>`<th>${c}</th>`).join("") + "</tr>"; i++;
+      while(i+1<lines.length && /^\|.*\|\s*$/.test(lines[i+1])){ i++; t += "<tr>"+row(lines[i]).map(c=>`<td>${c}</td>`).join("")+"</tr>"; }
+      out.push(t+"</table>"); continue;
+    }
+    if(m = l.match(/^\s*([-*]|\d+\.)\s+(.*)/)){ flushP(); const kind = /\d/.test(m[1]) ? "ol" : "ul"; if(list!==kind){ flushL(); out.push(`<${kind}>`); list=kind; } out.push(`<li>${m[2]}</li>`); continue; }
+    if(!l.trim()){ flushP(); flushL(); continue; }
+    flushL(); para.push(l);
+  }
+  flushP(); flushL();
+  return out.join("\n").replace(/\u0000(\d+)\u0000/g, (_, n) => {
+    const b = blocks[+n];
+    return `<pre><button class="small" onclick="copyCode(this)">Copy</button><code>${esc(b.code.replace(/\n$/,""))}</code></pre>`;
+  });
+}
+function copyCode(btn){ navigator.clipboard.writeText(btn.nextElementSibling.textContent); btn.textContent="Copied"; setTimeout(()=>btn.textContent="Copy",1200); }
+
+/* ---------- window mode notice and quitting ---------- */
+async function openPhone(){
+  modal(`<h2>📱 ${tr("Use Ondari from your phone")}</h2><div id="phBody"><p class="hint">${tr("Loading…")}</p></div>`, {stack:true});
+  renderPhone();
+}
+async function renderPhone(code){
+  const st = await api("GET","phone"); const ts = st.tailscale || {}, nets = st.nets || {}, tu = st.tunnel || {};
+  const step = (ok, t) => `<div class="row" style="margin:6px 0;align-items:flex-start"><span style="width:20px">${ok?"✅":"⬜"}</span><span class="grow">${t}</span></div>`;
+  const net = (k, label, hint) => `<label class="toggle" style="color:var(--ink);margin-top:6px"><input type="checkbox" ${nets[k]?"checked":""} onchange="phoneSet({phone_nets:Object.assign({}, ${JSON.stringify(nets).replace(/"/g,"&quot;")}, {${k}:this.checked})})"> ${label}</label><div class="hint" style="margin:2px 0 0 22px">${hint}</div>`;
+  const TUN = [["none","No public address (recommended)"],["cloudflare_quick","Cloudflare quick tunnel (free, no account, new address each start)"],["cloudflare_named","Cloudflare tunnel with your own domain"],["ngrok","ngrok"],["custom","An address I set up myself"]];
+  $("phBody").innerHTML = `
+    <p class="hint">${tr("Your laptop keeps doing the work at home; the phone shows the round tables, lets you answer questions, tick your tasks and start new rounds. Only phones you pair can get in.")}</p>
+    ${step(st.enabled && st.running, `<label class="toggle" style="display:inline;color:var(--ink)"><input type="checkbox" ${st.enabled?"checked":""} onchange="phoneSet({phone_enabled:this.checked})"> ${tr("Allow phone access")}</label> <span class="hint">${tr("port")} ${st.port}${st.error?` · <span class="bad">${esc(st.error)}</span>`:""}</span>`)}
+
+    <h3>${tr("How the phone connects")}</h3>
+    <div class="hint">${connSummary(st.nets, st.custom_nets, tu)}</div>
+    ${nets.tailscale && ts.running ? (ts.https_url ? `<div style="margin-top:6px">✅ ${tr("https works:")} <span class="notr">${esc(ts.https_url)}</span></div>` : `<div style="margin-top:6px"><button class="small primary" onclick="phoneServe(this)" ${!st.enabled?"disabled":""}>${tr("Set up https")}</button> <span class="hint">${tr("not set up yet: needed so the phone can install the app")}</span><div id="srvOut" class="hint notr" style="white-space:pre-wrap"></div></div>`) : ""}
+    <button class="small" style="margin-top:6px" onclick="openConnections()">🔌 ${tr("Connections…")}</button>
+
+    <h3>${tr("Pair your phone")}</h3>
+    ${step(st.devices.length, `<button class="small primary" onclick="phoneCode()" ${!st.enabled?"disabled":""}>${tr("Show pairing code")}</button> <span class="hint">${tr("Each address is paired separately.")}</span>`)}
+    <div id="phCode">${code||""}</div>
+    ${st.urls.length?`<div class="hint">${tr("Addresses for the phone:")}</div>`+st.urls.map(u=>`<div class="notr hint" style="word-break:break-all">• ${esc(u.url)} ${u.install?"📲":""}</div>`).join("")+`<div class="hint">📲 = ${tr("can be installed as an app")}</div>`:""}
+    ${st.devices.length?`<h3>${tr("Paired devices")}</h3>`+st.devices.map(d=>`<div class="row"><span class="grow notr">📱 ${esc(d.name)} <span class="hint">${tr("last used")} ${new Date((d.last_seen||0)*1000).toLocaleString()}</span></span><button class="small" onclick="phoneForget('${d.id}')">${tr("Remove")}</button></div>`).join(""):""}
+
+    <h3>${tr("Notifications")}</h3>
+    <p class="hint">${tr("Get a phone notification when a round table finishes, has questions for you or hands you a task. Install the free ntfy app on the phone and subscribe to a private topic name; write the same name here. Only the project and table names and what happened are sent, never the conversation.")} <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy.sh ↗</a></p>
+    <div class="row"><input id="ntfyT" value="${esc(st.ntfy_topic)}" placeholder="${tr("e.g. ondari-alfredo-7f3k9")}"><button class="small" onclick="phoneSet({ntfy_topic:$('ntfyT').value})">${tr("Save")}</button><button class="small" onclick="api('POST','phone/test').then(r=>toast(r.ok?tr('Sent. Check your phone.'):tr('Not sent: check the topic.')))">${tr("Test")}</button></div>
+    <h3>${tr("Keep the laptop working")}</h3>
+    <label class="toggle" style="color:var(--ink)"><input type="checkbox" ${st.keep_awake?"checked":""} onchange="phoneSet({keep_awake:this.checked})"> ${tr("Don't let Windows go to sleep while phone access is on")}</label>
+    <div class="hint" style="margin:4px 0 0 22px">${tr("Leave the laptop plugged in. Closing the lid can still put it to sleep: in Windows, Control Panel → Power Options → \"Choose what closing the lid does\" → Do nothing (when plugged in).")}</div>
+    <div class="row" style="margin-top:12px"><span class="grow"></span><button onclick="closeModal()">${tr("Close")}</button></div>`;
+  if(tu.mode && tu.mode.startsWith("cloudflare") || tu.mode==="ngrok"){ if(st.enabled && tu.running && !tu.url && !tu.error) setTimeout(function again(){ if(!$("phBody")) return; if(document.activeElement && document.activeElement.closest && document.activeElement.closest("#phBody") && document.activeElement.matches("input,textarea")) return setTimeout(again, 2500); renderPhone(); }, 2500); }
+}
+const NET_LABEL = {tailscale:"Tailscale", lan:"Same Wi-Fi", vpn:"Private network"};
+const TUN_LABEL = {cloudflare_quick:"Cloudflare quick tunnel", cloudflare_named:"Cloudflare tunnel with your own domain", ngrok:"ngrok", custom:"An address I set up myself"};
+function connSummary(nets, custom, tu){
+  const on = Object.keys(NET_LABEL).filter(k=>(nets||{})[k]).map(k=>tr(NET_LABEL[k]));
+  if(custom) on.push(tr("extra ranges"));
+  const mode = tu && (tu.mode || tu.kind);
+  if(mode && mode!=="none") on.push(tr("public address")+": "+tr(TUN_LABEL[mode]||mode));
+  return on.length ? tr("Open:")+" "+on.join(" · ") : tr("Nothing is open.");
+}
+async function openConnections(){
+  modal(`<div class="row"><h2 class="grow">🔌 ${tr("Connections")}</h2><button class="small" onclick="closeModal()">✕</button></div><div id="cnBody"><p class="hint">${tr("Loading…")}</p></div>`, {stack:true, wide:true});
+  renderConnections();
+}
+async function connPut(role, patch){
+  try{ await api("PUT","connections", Object.assign({role}, patch)); }catch(e){ fail(e); }
+  state.settings = await api("GET","settings"); renderConnections();
+}
+function fmtLeft(sec){ if(!sec) return ""; const h = Math.floor(sec/3600), m = Math.round((sec%3600)/60); return h ? `${h} h ${m} min` : `${m} min`; }
+async function renderConnections(){
+  const st = await api("GET","connections"); if(!$("cnBody")) return;
+  const ts = st.tailscale || {};
+  const R = {phone: st.phone, guest: st.guest};
+  const cell = (role, html) => `<td style="padding:8px;vertical-align:top;border-bottom:1px solid var(--line)">${html}</td>`;
+  const chk = (role, k) => `<input type="checkbox" style="width:auto" ${R[role].nets[k]?"checked":""} ${!R[role].enabled?"disabled":""} onchange="connPut('${role}',{nets:{${k}:this.checked}})">`;
+  const tunCell = role => { const c = R[role], t = c.tunnel_status || {};
+    return `<select ${!c.enabled?"disabled":""} onchange="connPut('${role}',{tunnel:this.value})"><option value="none">${tr("Closed")}</option>${Object.entries(TUN_LABEL).map(([k,l])=>`<option value="${k}" ${c.tunnel===k?"selected":""}>${tr(l)}</option>`).join("")}</select>
+      ${c.tunnel!=="none" ? `
+        ${c.tunnel==="cloudflare_named"||c.tunnel==="custom" ? `<input style="margin-top:6px" value="${esc(c.public_url||"")}" placeholder="https://ondari.example.com" onchange="connPut('${role}',{public_url:this.value})">` : ""}
+        ${c.tunnel==="cloudflare_named" ? `<input style="margin-top:6px" type="password" autocomplete="off" placeholder="${st.has_cloudflare_token?tr("token saved · paste to replace"):tr("Tunnel token")}" onchange="connPut('${role}',{cloudflare_token:this.value})">` : ""}
+        <div class="row" style="margin-top:6px"><span class="hint">${tr("Close after")}</span><select style="width:auto" onchange="connPut('${role}',{hours:+this.value})">${[[0,"Never"],[1,"1 hour"],[4,"4 hours"],[12,"12 hours"],[24,"1 day"],[168,"1 week"]].map(([h,l])=>`<option value="${h}">${tr(l)}</option>`).join("")}</select></div>
+        ${c.remaining ? `<div class="hint">⏱ ${tr("Closes in")} ${fmtLeft(c.remaining)}</div>` : ""}
+        <div style="margin-top:4px">${!c.enabled?`<span class="hint">${tr("Starts when this access is on.")}</span>`:t.error?`<span class="bad">${esc(tr(t.error))}</span>`:t.url?`✅ <span class="notr" style="word-break:break-all">${esc(t.url)}</span>`:t.running?`<span class="hint">${tr("Starting the tunnel…")}</span>`:""}</div>` : ""}`; };
+  const urls = role => R[role].enabled ? (R[role].urls.map(u=>`<div class="notr hint" style="word-break:break-all">• ${esc(u.url)} ${u.install?"📲":""}</div>`).join("") || `<span class="hint">${tr("No address yet: open at least one way to connect.")}</span>`) : `<span class="hint">${tr("Off")}</span>`;
+  $("cnBody").innerHTML = `
+    <p class="hint">${tr("Open only what you need. Your own devices must be paired once (Settings → Phone); guests need the link you create for them (Share). Everything here can be closed again at any time.")}</p>
+    <table style="width:100%;border-collapse:collapse;font-size:13.5px">
+      <tr><th></th><th style="text-align:left;padding:8px">📱 ${tr("My devices")}</th><th style="text-align:left;padding:8px">👥 ${tr("Guests")}</th></tr>
+      <tr><td style="padding:8px;border-bottom:1px solid var(--line)"><b>${tr("Access")}</b></td>
+        ${cell("phone", `<label class="toggle" style="color:var(--ink);margin:0"><input type="checkbox" ${R.phone.enabled?"checked":""} onchange="connPut('phone',{enabled:this.checked})"> ${tr("On")}</label><div class="hint">${tr("port")} ${R.phone.port}</div>`)}
+        ${cell("guest", `<label class="toggle" style="color:var(--ink);margin:0"><input type="checkbox" ${R.guest.enabled?"checked":""} onchange="connPut('guest',{enabled:this.checked})"> ${tr("On")}</label><div class="hint">${tr("port")} ${R.guest.port}</div>`)}</tr>
+      <tr><td style="padding:8px;border-bottom:1px solid var(--line)"><b>Tailscale</b><div class="hint">${ts.installed?(ts.running?`${tr("On")} · <span class="notr">${esc(ts.dns||ts.ip)}</span> · ${ts.serving?tr("https ready"):tr("https not set up (Settings → Phone)")}`:tr("Not connected")):tr("Not installed")}</div></td>${cell("phone",chk("phone","tailscale"))}${cell("guest",chk("guest","tailscale"))}</tr>
+      <tr><td style="padding:8px;border-bottom:1px solid var(--line)"><b>${tr("Same Wi-Fi")}</b><div class="hint">${tr("only at home")}${st.lan_ips.length?` · <span class="notr">${st.lan_ips.map(esc).join(", ")}</span>`:""}</div></td>${cell("phone",chk("phone","lan"))}${cell("guest",chk("guest","lan"))}</tr>
+      <tr><td style="padding:8px;border-bottom:1px solid var(--line)"><b>${tr("Private network")}</b><div class="hint">ZeroTier, WireGuard, Netbird…</div></td>${cell("phone",chk("phone","vpn"))}${cell("guest",chk("guest","vpn"))}</tr>
+      <tr><td style="padding:8px;border-bottom:1px solid var(--line)"><b>${tr("Extra ranges")}</b><div class="hint">${tr("e.g. 10.147.17.0/24")}</div></td>
+        ${["phone","guest"].map(r=>cell(r, `<input value="${esc(R[r].custom_nets||"")}" ${!R[r].enabled?"disabled":""} placeholder="10.147.17.0/24" onchange="connPut('${r}',{custom_nets:this.value})">`)).join("")}</tr>
+      <tr><td style="padding:8px;border-bottom:1px solid var(--line)"><b>${tr("Public address")}</b><div class="hint">${tr("reachable from the internet")}</div></td>${cell("phone",tunCell("phone"))}${cell("guest",tunCell("guest"))}</tr>
+      <tr><td style="padding:8px"><b>${tr("Addresses")}</b><div class="hint">📲 = ${tr("can be installed as an app")}</div></td>${cell("phone",urls("phone"))}${cell("guest",urls("guest"))}</tr>
+    </table>
+    <p class="hint" style="margin-top:10px">${tr("Install what a public address needs once: Cloudflare →")} <code class="notr">winget install --id Cloudflare.cloudflared</code> · ngrok → <code class="notr">winget install --id Ngrok.Ngrok</code> ${tr("and")} <code class="notr">ngrok config add-authtoken …</code>. ${tr("The free ngrok plan may allow only one address at a time.")}</p>
+    <div class="row" style="margin-top:8px"><span class="grow"></span><button onclick="closeModal()">${tr("Close")}</button></div>`;
+  const starting = ["phone","guest"].some(r=>R[r].enabled && R[r].tunnel!=="none" && R[r].tunnel!=="custom" && !(R[r].tunnel_status||{}).url && !(R[r].tunnel_status||{}).error);
+  if(starting) setTimeout(function again(){ if(!$("cnBody")) return; if(document.activeElement && document.activeElement.closest && document.activeElement.closest("#cnBody") && document.activeElement.matches("input,textarea")) return setTimeout(again, 2500); renderConnections(); }, 2500);
+}
+async function phoneSet(patch){ try{ await api("PUT","settings",patch); }catch(e){ fail(e); } state.settings = await api("GET","settings"); renderPhone(); }
+async function phoneServe(btn){ btn.disabled = true; $("srvOut").textContent = tr("Asking Tailscale…"); const r = await api("POST","phone/serve").catch(e=>({output:e.message})); $("srvOut").textContent = r.output||""; if(r.ok) renderPhone(); else btn.disabled = false; }
+async function phoneForget(id){ if(!confirm(tr("Remove this device? It will need a new pairing code."))) return; await api("DELETE","phone/devices/"+id).catch(fail); renderPhone(); }
+async function phoneCode(){
+  const r = await api("POST","phone/code").catch(fail); if(!r) return;
+  renderPhone(`<div class="qcard" style="text-align:center"><div class="hint">${tr("On your phone, scan this or open one of the addresses. Valid for 10 minutes.")}</div>
+    ${r.qr?`<div style="background:#fff;display:inline-block;padding:10px;border-radius:10px;margin:8px 0">${r.qr}</div>`:""}
+    <div style="font-size:30px;letter-spacing:6px;font-weight:700" class="notr">${esc(r.code)}</div>
+    ${r.urls.map(u=>`<div class="notr hint" style="word-break:break-all">${esc(u)}</div>`).join("") || `<div class="bad">${tr("No address for the phone yet: turn on one of the connection options above.")}</div>`}
+    <div class="hint" style="margin-top:6px">${tr("Then in Chrome on the phone: ⋮ menu → Add to Home screen / Install app.")}</div></div>`);
+}
+async function quitApp(){
+  if(!confirm(tr("Quit Ondari? Guests are disconnected and any round in progress stops."))) return;
+  await api("POST","quit").catch(()=>{});
+  document.body.innerHTML = `<div class="empty"><img src="/icons/app-256.png" alt="" style="width:96px;border-radius:20px"><h2>${tr("Ondari has stopped.")}</h2><p>${tr("You can close this window.")}</p></div>`;
+}
+function windowNotice(){
+  const w = state.settings.window || {};
+  if(w.mode !== "browser" || sessionStorage.getItem("rt-win-note")) return;
+  try{ sessionStorage.setItem("rt-win-note","1"); }catch(e){}
+  const d = document.createElement("div");
+  d.className = "req"; d.style.cssText = "position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:30;max-width:760px;margin:0";
+  d.innerHTML = `<span class="grow">${tr("Ondari is running in a browser tab because the desktop window couldn't start.")} <span class="hint notr">${esc(w.note||"")}</span><br><span class="hint">${tr("Run Ondari.bat again to repair it. Use Quit (in Settings) when you're done, so it doesn't keep running in the background.")}</span></span><button class="small" onclick="this.parentElement.remove()">✕</button>`;
+  document.body.appendChild(d);
+}
+
+/* ---------- finding projects from an earlier copy ---------- */
+let rescueDone = false;
+async function autoRescue(){
+  if(rescueDone) return; rescueDone = true;
+  let r; try{ r = await api("GET","rescue/scan"); }catch(e){ return; }
+  const box = $("rescueBox"); if(!box || !r.found.length) return;
+  box.innerHTML = `<div class="setup"><b>${tr("Found projects from an earlier Ondari")}</b><div class="hint" style="margin:4px 0 6px">${tr("Import them to keep working where you left off. The old copy isn't changed.")}</div><div id="rescueList"></div></div>`;
+  $("rescueList").innerHTML = r.found.map(f=>`<div class="gcard"><div class="row"><span class="grow notr" style="word-break:break-all">${esc(f.path)}</span><button class="small primary" onclick="importRT(this.dataset.p)" data-p="${esc(f.path)}">Import</button></div>
+    <div class="hint">${f.count} ${f.count===1?"project":"projects"}: <span class="notr">${esc(f.projects.slice(0,6).join(", "))}${f.count>6?"…":""}</span></div></div>`).join("");
+}
+
+/* ---------- loading ---------- */
+async function init(){
+  state.settings = await api("GET","settings");
+  state.active = new Set(state.settings.seats.filter(s=>s.enabled).map(s=>s.id));
+  if(state.settings.remote) document.body.classList.add("remote"); else setTimeout(windowNotice, 1200);
+  if("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(()=>{});
+  $("verTag").textContent = state.settings.version || "";
+  document.title = "Ondari " + (state.settings.version || "");
+  await loadProjects();
+  if(state.projects[0]) await openProject(state.projects[0].id); else renderAll();
+  if(!state.settings.remote){ try{ const c = await api("GET","check"); if(!c["claude-code"].installed || !c["codex"].installed) openSettings(true); }catch(e){} }
+}
+async function loadProjects(){ state.projects = await api("GET","projects"); }
+async function openProject(id){
+  state.project = await api("GET","projects/"+id);
+  state.sessions = await api("GET",`projects/${id}/sessions`);
+  const first = state.sessions[0];
+  state.session = first ? await api("GET",`projects/${id}/sessions/${first.id}`) : null;
+  $("allowEdits").checked = state.project.edits_on !== false;
+  renderAll(); if(state.session && state.running[state.session.id]) renderMsgs(thinkingHTML(state.session.id)); syncRunUI();
+}
+async function refreshProject(){ state.project = await api("GET","projects/"+state.project.id); applyAiMode(); renderSide(); }
+async function openSession(sid){
+  document.body.classList.remove("navOpen");
+  state.session = await api("GET",`projects/${state.project.id}/sessions/${sid}`);
+  state.stick = true; renderAll(); if(state.running[sid]) renderMsgs(thinkingHTML(sid)); syncRunUI();
+}
+
+function seatIcon(s){
+  s = s || {};
+  const letter = esc(((s.name || "?").trim()[0] || "?").toUpperCase());
+  return `<span class="seatbadge" style="background:${esc(s.color || "#888")}">${letter}</span>`;
+}
+function seat(id){ return state.settings.seats.find(s=>s.id===id) || {name:id,color:"#888"}; }
+
+/* ---------- rendering ---------- */
+function aiChoiceOff(choice, project){ return choice === "on" ? false : choice === "off" ? true : !!(project && project.ai_off); }
+function aiOffHere(){ return aiChoiceOff(state.session && state.session.ai, state.project); }
+async function setTableAi(v){
+  if(!state.session) return;
+  try{ await api("PUT",`projects/${state.project.id}/sessions/${state.session.id}`,{ai:v}); }catch(e){ return fail(e); }
+  state.session.ai = v; const li = state.sessions.find(x=>x.id===state.session.id); if(li) li.ai = v;
+  applyAiMode(); renderNav(); renderChips();
+  toast(aiOffHere() ? tr("No AIs in this table: only people write here.") : tr("AIs on in this table."));
+}
+function applyAiMode(){
+  const off = aiOffHere();
+  document.body.classList.toggle("noai", off);
+  document.body.classList.toggle("noaiproj", !!(state.project && state.project.ai_off));
+  const sel = $("aiSel");
+  if(sel && state.project){
+    const def = state.project.ai_off ? tr("Off") : tr("On");
+    sel.innerHTML = `<option value="default">🤖 ${tr("Project default")} (${def})</option><option value="on">🤖 ${tr("AIs on in this table")}</option><option value="off">👥 ${tr("No AIs in this table")}</option>`;
+    sel.value = (state.session && state.session.ai) || "default";
+  }
+  $("input").placeholder = tr(off ? "Write a message… Paste or drop images and documents. (Ctrl+Enter to send)" : "Ask the table… Type @ to call one AI. Paste or drop images and documents. (Ctrl+Enter to send)");
+}
+function renderAll(){ applyAiMode(); renderNav(); renderMain(); renderSide(); $("app").classList.toggle("noproj", !state.project); }
+function renderNav(){
+  let h = `<div class="sect"><img class="ic sm" src="/icons/projects.png" alt=""> Projects</div>`;
+  if(!state.projects.length) h += `<div class="hint" style="padding:6px">No projects yet. Create one, or import a Claude project.</div>`;
+  for(const p of state.projects){
+    const act = state.project && state.project.id===p.id;
+    const pr = state.running && Object.values(state.running).some(r=>r.project===p.id);
+    h += `<div class="item ${act?"active":""}" onclick="openProject('${p.id}')">${esc(p.name)}${pr && !act ? ` <span class="spin">⏳</span>` : ""}</div>`;
+    if(act){
+      h += `<div class="item sub" onclick="newSession()" style="color:var(--accent)"><img class="ic sm" src="/icons/round-table.png" alt=""> New round table</div>`;
+      for(const s of state.sessions) h += `<div class="item sub ${state.session&&state.session.id===s.id?"active":""}" onclick="openSession('${s.id}')">${aiChoiceOff(s.ai, state.project) ? `<span title="${tr("No AIs in this table")}">👥</span>` : `<img class="ic sm" src="/icons/chat.png" alt="" style="opacity:.75">`} ${esc(s.title)}${state.running && state.running[s.id] ? ` <span class="spin" title="${tr("working…")}">⏳</span>` : ""}</div>`;
+    }
+  }
+  $("nav").innerHTML = h;
+}
+function renderMain(){
+  const hasS = !!state.session;
+  $("mTitle").textContent = state.session ? state.session.title : state.project ? state.project.name : "Ondari";
+  document.body.classList.remove("navOpen");
+  $("bar").style.display = hasS ? "" : "none";
+  $("composer").style.display = hasS ? "" : "none";
+  if(!state.project){
+    $("msgs").innerHTML = `<div class="empty"><img src="/icons/app-256.png" alt="" style="width:120px;height:120px;border-radius:26px;box-shadow:0 10px 30px #3b3fb555"><h2>Bring Claude and ChatGPT to one table</h2>
+      <p>Make a project for each thing you're building. Give it instructions, notes, imported chats and a linked code folder. Then ask a question, and the seats answer in turn, each one reading the others.</p>
+      <p><button class="primary" onclick="newProject()">Create a project</button> <button onclick="openImport()">Import</button></p><div id="rescueBox" style="text-align:left;max-width:560px;margin:18px auto 0"></div></div>`;
+    autoRescue();
+    return;
+  }
+  if(!hasS){
+    $("msgs").innerHTML = `<div class="empty"><img src="/icons/round-table.png" alt="" style="width:72px;height:72px"><h2>${esc(state.project.name)}</h2><p>Start a round table to work on this project.</p><p><button class="primary" onclick="newSession()">New round table</button></p></div>`;
+    return;
+  }
+  $("sessTitle").value = state.session.title;
+  renderMsgs();
+  renderChips();
+}
+function imgURL(file){ return `/api/projects/${state.project.id}/images/${encodeURIComponent(file)}`; }
+function imagesHTML(m){
+  if(!m.images || !m.images.length) return "";
+  const lfs = state.project.linked_folders || [];
+  return `<div class="imgs">` + m.images.map((im,i)=>{
+    const pending = !im.saved_to && !im.kept;
+    return `<div class="im"><img src="${imgURL(im.file)}" alt="${esc(im.name)}" onclick="viewImage('${m.id}',${i})"><div class="cap notr" title="${esc(im.saved_to||im.name)}">${im.generated?"🎨 ":""}${esc(im.saved_to ? "✓ "+im.saved_to : im.name)}</div></div>` +
+      (pending ? `<div class="qcard" style="margin:0;flex:1;min-width:280px"><div class="qhead"><b>${tr("Add this image to the project folder?")}</b></div>
+        ${lfs.length ? `<div class="row wrap" style="margin-top:6px">${lfs.length>1?`<select id="pf_${m.id}_${i}">${lfs.map((f,j)=>`<option value="${j}">${esc(f.repo||f.path.split(/[\\/]/).filter(Boolean).pop())}</option>`).join("")}</select>`:`<span class="hint notr">${esc(lfs[0].repo||lfs[0].path.split(/[\\/]/).filter(Boolean).pop())} /</span>`}
+          <input id="ps_${m.id}_${i}" value="${esc(state.project.image_folder||"docs/images")}" style="width:150px" title="${tr("Folder inside the project")}">
+          <input id="pn_${m.id}_${i}" value="${esc(im.name)}" style="width:170px" title="${tr("File name")}"></div>
+          <div class="row" style="margin-top:6px"><button class="small primary" onclick="placeImage('${m.id}',${i},false)">${tr("Add to project")}</button><button class="small" onclick="placeImage('${m.id}',${i},true)">${tr("Only in this conversation")}</button></div>`
+        : `<div class="hint">${tr("This project has no code folder linked, so the image stays in the conversation.")}</div><div class="row" style="margin-top:6px"><button class="small" onclick="placeImage('${m.id}',${i},true)">${tr("OK")}</button></div>`}</div>` : "");
+  }).join("") + `</div>`;
+}
+async function placeImage(mid, i, keep){
+  const body = keep ? {keep:true} : {folder: +($(`pf_${mid}_${i}`)?.value||0), subfolder: $(`ps_${mid}_${i}`).value, name: $(`pn_${mid}_${i}`).value};
+  try{
+    const r = await api("POST",`projects/${state.project.id}/sessions/${state.session.id}/messages/${mid}/images/${i}/place`, body);
+    const m = state.session.messages.find(x=>x.id===mid); m.images[i] = r.image;
+    if(!keep){ await api("PUT","projects/"+state.project.id,{image_folder: body.subfolder}).catch(()=>{}); state.project.image_folder = body.subfolder; toast(tr("Added to the project:")+" "+r.image.saved_to); }
+    renderMsgs();
+  }catch(e){ fail(e); }
+}
+function fmtChars(n){ return (n<1000 ? n : Math.round(n/1000)+"k") + " " + tr("characters"); }
+function docsHTML(m){
+  if(!m.docs || !m.docs.length) return "";
+  const lfs = state.project.linked_folders || [];
+  return m.docs.map((d,i)=>{
+    const done = d.saved_to || d.knowledge || d.kept;
+    return `<div class="qcard" style="margin-top:8px"><div class="row"><span class="grow notr">📄 <a href="/api/projects/${state.project.id}/docs/${encodeURIComponent(d.file)}">${esc(d.name)}</a> <span class="hint">${d.chars?fmtChars(d.chars):tr("no text")}${d.info?" · "+esc(d.info):""}</span></span></div>
+      ${done ? `<div class="hint notr">${d.knowledge?"✓ "+tr("In the project knowledge as")+" "+esc(d.knowledge):""}${d.saved_to?" ✓ "+esc(d.saved_to):""}${d.kept&&!d.knowledge&&!d.saved_to?tr("Only in this conversation"):""}</div>`
+      : `<div class="hint" style="margin:4px 0">${tr("The AIs read its text in this round table. Keep it for the whole project?")}</div><div class="row wrap">
+          ${d.chars?`<button class="small primary" onclick="placeDoc('${m.id}',${i},'knowledge')" title="${tr("Its text goes into the project knowledge, so every round table sees it")}">${tr("Add to knowledge")}</button>`:""}
+          ${lfs.length?`<input id="dps_${m.id}_${i}" value="docs" style="width:110px" title="${tr("Folder inside the project")}"><button class="small" onclick="placeDoc('${m.id}',${i},'folder')">${tr("Copy to project folder")}</button>`:""}
+          <button class="small" onclick="placeDoc('${m.id}',${i},'keep')">${tr("Only in this conversation")}</button></div>`}</div>`; }).join("");
+}
+async function placeDoc(mid, i, how){
+  const body = {how}; if(how==="folder") body.subfolder = $(`dps_${mid}_${i}`).value;
+  try{ const r = await api("POST",`projects/${state.project.id}/sessions/${state.session.id}/messages/${mid}/docs/${i}/place`, body);
+    state.session.messages.find(x=>x.id===mid).docs[i] = r.doc; renderMsgs(); if(how==="knowledge") refreshProject(); }
+  catch(e){ fail(e); }
+}
+function viewImage(mid, i){
+  const m = state.session.messages.find(x=>x.id===mid), im = m.images[i];
+  modal(`<div class="row"><b class="grow notr">${esc(im.name)}</b><a class="small" href="${imgURL(im.file)}" download="${esc(im.name)}">${tr("Download")}</a><button class="small" onclick="closeModal()">✕</button></div>
+    <img src="${imgURL(im.file)}" style="max-width:100%;max-height:75vh;display:block;margin:10px auto;border-radius:8px">
+    ${im.saved_to?`<div class="hint notr">✓ ${esc(im.saved_to)}</div>`:""}`, {wide:true});
+}
+function msgHTML(m){
+  if(m.role==="guest") return `<div class="msg guest"><div class="who"><img class="ic sm" src="/icons/team.png" alt="">${esc(m.name)} <span class="badge">guest</span><span class="tools"><button class="small ghost" onclick="saveToKnowledge('${m.id}')">Save to project</button><button class="small ghost" onclick="delMsg('${m.id}')">✕</button></span></div><div class="bubble">${md(m.content)}${imagesHTML(m)}</div></div>`;
+  if(m.role==="user") return `<div class="msg user"><div class="who">You${userRole()?` <span class="meta notr">· ${esc(tr(userRole()))}</span>`:""}<span class="tools"><button class="small ghost" onclick="saveToKnowledge('${m.id}')">Save to project</button><button class="small ghost" onclick="delMsg('${m.id}')">✕</button></span></div><div class="bubble">${m.content?md(m.content):""}${imagesHTML(m)}${docsHTML(m)}</div></div>`;
+  const s = seat(m.seat_id);
+  return `<div class="msg" style="--c:${s.color}"><div class="who">${seatIcon(s)}${esc(m.name||s.name)}<span class="meta">${esc(m.model||"")}${m.tag?" · "+esc(tr(m.tag)):""}</span>${accessBadge(m)}
+    <span class="tools"><button class="small ghost" onclick="copyMsg('${m.id}')">Copy</button><button class="small ghost" onclick="saveToKnowledge('${m.id}')">Save to project</button><button class="small ghost" onclick="delMsg('${m.id}')">✕</button></span></div>
+    <div class="bubble">${md(m.content)}${imagesHTML(m)}${m.tasks&&m.tasks.length?`<div class="qcard" style="margin-top:8px"><b>📋 ${tr("Tasks for you")}</b> <span class="hint">${tr("(added to Your tasks in the Overview)")}</span>${m.tasks.map(t=>`<div>• ${esc(t.task)}${t.why?` <span class="hint">— ${esc(t.why)}</span>`:""}</div>`).join("")}</div>`:""}${m.tasks_done&&m.tasks_done.length?`<div class="qcard" style="margin-top:8px"><b>✅ ${tr("Closed in Your tasks")}</b>${m.tasks_done.map(t=>`<div>• <s>${esc(t.task)}</s>${t.status==="dropped"?` <span class="hint">(${tr("dropped")})</span>`:""}${t.note?` <span class="hint">— ${esc(t.note)}</span>`:""}</div>`).join("")}</div>`:""}</div>${questionsHTML(m)}${m.tag==="quick answer" && state.session.messages[state.session.messages.length-1]===m ? `<div class="row" style="margin-top:4px"><button class="small ghost" onclick="askWholeTable()">${tr("Ask the whole table")}</button></div>` : ""}</div>`;
+}
+function accessBadge(m){
+  if(!m.access || !PERM[m.access]) return "";
+  const t = tr(PERM[m.access].label) + (m.access_why ? " — " + tr(m.access_why) : "") + (m.access_cmds ? ": " + m.access_cmds.join(", ") : "");
+  return `<span class="badge notr" title="${esc(t)}" style="margin-left:6px">${PERM[m.access].icon} ${esc(tr(PERM[m.access].label))}${m.access_why?` · ${esc(tr(m.access_why))}`:""}</span>`;
+}
+function renderMsgs(extra=""){
+  setTimeout(()=>document.querySelectorAll("#msgs .bubble").forEach(b=>{ if(b.dataset.at) return; b.dataset.at = 1;
+    const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); const hits = [];
+    while(w.nextNode()){ const n = w.currentNode; if(/@[\p{L}\p{N}_]/u.test(n.nodeValue) && !n.parentElement.closest("code,pre")) hits.push(n); }
+    hits.forEach(n=>{ const span = document.createElement("span"); span.innerHTML = esc(n.nodeValue).replace(/(^|\s)(@[\p{L}\p{N}_.\-]+)/gu,'$1<span class="at">$2</span>'); n.replaceWith(span); });
+  }), 0);
+  const ms = state.session.messages, el = $("msgs");
+  const parts = ms.length ? ms.map(msgHTML) : [`<div class="empty"><p>Ask something. Every seat gets the project context below, plus the whole conversation.</p></div>`];
+  const sameTable = el._sid === state.session.id;
+  const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  const top = el.scrollTop, before = el._count || 0, old = el._parts || [];
+  let changed = false;
+  const prefixSame = sameTable && el.querySelector(":scope > #msgList") && old.length <= parts.length && old.every((h,i)=>h===parts[i]);
+  if(prefixSame){
+    if(parts.length > old.length){ $("msgList").insertAdjacentHTML("beforeend", parts.slice(old.length).join("")); changed = true; }   // add only the new ones
+  } else {
+    el.innerHTML = `<div id="msgList">${parts.join("")}</div><div id="msgExtra"></div>`; el._extra = null; changed = true;
+  }
+  if(el._extra !== extra){ $("msgExtra").innerHTML = extra; el._extra = extra; changed = true; }
+  el._parts = parts; el._sid = state.session.id; el._count = ms.length;
+  if(!changed && !state.stick){ updateAnswerBtn(); return; }   // nothing new: leave the screen alone
+  if(state.stick || !sameTable || nearBottom){ el.scrollTop = el.scrollHeight; state.newBelow = false; }
+  else { el.scrollTop = top; if(ms.length > before) state.newBelow = true; }
+  state.stick = false;
+  showJump();
+  updateAnswerBtn();
+  commitBar();
+}
+function showJump(){
+  let b = $("jumpNew");
+  if(!b){ b = document.createElement("button"); b.id = "jumpNew"; b.className = "primary small"; b.onclick = () => { const el = $("msgs"); el.scrollTo({top: el.scrollHeight, behavior: "smooth"}); state.newBelow = false; showJump(); }; $("msgs").parentElement.appendChild(b); }
+  b.textContent = "↓ " + tr("New messages");
+  b.style.display = state.newBelow ? "" : "none";
+}
+document.addEventListener("scroll", e => {
+  if(e.target && e.target.id === "msgs" && state.newBelow){ const el = e.target; if(el.scrollHeight - el.scrollTop - el.clientHeight < 120){ state.newBelow = false; showJump(); } }
+}, true);
+function commitBar(){
+  const old = document.getElementById("commitBar"); if(old) old.remove();
+  const lfs = (state.project?.linked_folders||[]);
+  const i = lfs.findIndex(f=>f.git && f.git.changes.length);
+  const edited = (state.session?.messages||[]).some(m=>/_Changed files:_/.test(m.content||""));
+  if(i < 0 || !edited) return;
+  const n = lfs[i].git.changes.length;
+  const d = document.createElement("div"); d.id = "commitBar"; d.className = "msg";
+  d.innerHTML = `<div class="req" style="margin:0"><span class="grow">${n} ${tr(n===1?"uncommitted change in":"uncommitted changes in")} <b class="notr">${esc(lfs[i].repo || lfs[i].path.split(/[\\/]/).filter(Boolean).pop())}</b></span><button class="small primary" onclick="openCommit(${i})">${tr("Review & commit")}</button></div>`;
+  $("msgs").appendChild(d);
+}
+function renderChips(){
+  const seats = state.settings.seats.filter(s=>s.enabled);
+  const editing = $("allowEdits") && $("allowEdits").checked && !$("allowEdits").disabled;
+  $("seatChips").innerHTML = seats.map(s=>{ const lv = editing ? permOf(s.id) : "read";
+    return `<span class="chip ${state.active.has(s.id)?"":"off"}" onclick="toggleSeat('${s.id}')" title="${esc(s.name)}: ${tr(PERM[lv].label)} · ${esc(s.model||tr("default model"))}" style="border-color:${s.color}">${seatIcon(s)}${esc(s.name)}<span class="shield">${PERM[lv].icon}</span></span>`; }).join("");
+  const cur = $("synth").value;
+  $("synth").innerHTML = `<option value="">No final answer</option><option value="_turns">Final: ${tr("taking turns")}</option>` + seats.map(s=>`<option value="${s.id}">Final: ${esc(s.name)}</option>`).join("");
+  $("synth").value = cur;
+}
+function toggleSeat(id){ state.active.has(id) ? state.active.delete(id) : state.active.add(id); renderChips(); }
+function modeChanged(){ $("rounds").style.display = $("mode").value==="debate" ? "" : "none"; }
+
+function sideTabs(){
+  return `<div class="row" style="margin:-2px 0 10px;border-bottom:1px solid var(--line);padding-bottom:8px"><b class="grow">${tr("Overview")}</b><button class="small" onclick="openProjectSettings()" title="${tr("Project settings")}"><img class="ic sm" src="/icons/settings.png" alt="">${tr("Project settings")}</button></div>`;
+}
+async function openFolder(which, i){
+  try{ const r = await api("POST",`projects/${state.project.id}/open-folder`,{which, index:i}); if(!r.opened) modal(`<h2>${tr("Folder")}</h2><pre class="notr" style="white-space:pre-wrap">${esc(r.path)}</pre><div class="row"><span class="grow"></span><button onclick="closeModal()">OK</button></div>`); }
+  catch(e){ fail(e); }
+}
+function whereHTML(){
+  const p = state.project, lfs = p.linked_folders || [];
+  return `<h3>📁 ${tr("Where it's saved")}</h3>` +
+    lfs.map((f,i)=>`<div class="feat"><span class="n notr" style="word-break:break-all;font-size:12.5px">${esc(f.path)}</span><button class="small local-only" onclick="openFolder('code',${i})">${tr("Open")}</button></div>`).join("") +
+    `<div class="feat"><span class="n hint" style="font-size:12px">${tr("Ondari data")}: <span class="notr" style="word-break:break-all">${esc(p.data_path||"")}</span></span><button class="small local-only" onclick="openFolder('data')">${tr("Open")}</button></div>`;
+}
+function quickCode(){
+  const lfs = state.project.linked_folders || [];
+  if(!lfs.length) return whereHTML();
+  return `<h3><img class="ic" src="/icons/repository.png" alt="">${tr("Code")}</h3>` + lfs.map((f,i)=>`<div class="feat"><span class="n notr" title="${esc(f.path)}">${esc(f.repo || f.path.split(/[\\/]/).filter(Boolean).pop())}</span>
+    ${f.git?`<span class="hint notr">⎇ ${esc(f.git.branch)}</span><button class="small ${f.git.changes.length?"primary":""}" onclick="openCommit(${i})">${tr("Commit")}${f.git.changes.length?` (${f.git.changes.length})`:""}</button><button class="small" onclick="lfPull(${i},this)">${tr("Pull")}</button>`:`<span class="hint">${tr("no Git")}</span>`}</div>`).join("") + whereHTML();
+}
+const ST = {planned:"Planned", in_progress:"In progress", done:"Done"};
+const ROLE_PRESETS = ["Project manager","Product owner","Developer","Designer","Tester","Domain expert","Learner"];
+function userRole(){ return ((state.project?.roles||{}).user || state.settings.user_role || "").trim(); }
+function tasksHTML(){
+  const ts = (state.project.overview?.user_tasks)||[], open = ts.filter(t=>!t.done), done = ts.filter(t=>t.done).slice(-5).reverse();
+  return `<h3>${tr("Your tasks")} <span class="hint">${userRole()?esc(tr(userRole())):""}${open.length?` · ${open.length} ${tr("open")}`:""}</span></h3>
+    ${open.map(t=>`<div class="feat"><input type="checkbox" style="width:auto" onchange="setTask('${t.id}',{done:true})"><span class="n" title="${esc(t.why||"")}">${esc(t.task)} <span class="hint">· ${esc(t.by||"")}</span></span><button class="small ghost" onclick="delTask('${t.id}')">✕</button></div>`).join("")
+      || `<div class="hint">${state.project.ai_off?tr("Things you have to do in this project."):userRole()?tr("When the AIs hand you something to do, it appears here."):tr("Set your role in Settings so the AIs can work with you as a teammate.")}</div>`}
+    ${open.length && !state.project.ai_off ? `<div class="row" style="margin:4px 0"><button class="small ghost" id="checkTasksBtn" onclick="checkTasks(this)" title="${tr("An AI reads every round table in this project and ticks off what you've already done")}">${tr("Check my tasks")}</button></div>` : ""}
+    ${done.map(t=>`<div class="feat" style="opacity:.6"><input type="checkbox" checked style="width:auto" onchange="setTask('${t.id}',{done:false})" title="${tr("Untick to reopen")}"><span class="n"><s>${esc(t.task)}</s>${t.done_by&&t.done_by!=="You"?` <span class="hint">· ${t.status==="dropped"?tr("dropped by"):tr("closed by")} ${esc(t.done_by)}${t.done_note?` — ${esc(t.done_note)}`:""}</span>`:""}</span></div>`).join("")}
+    <div class="row" style="margin-top:6px"><input id="newTask" placeholder="${tr("Add a task for yourself")}" onkeydown="if(event.key==='Enter')addTask()"><button class="small" onclick="addTask()">${tr("Add")}</button></div>`;
+}
+async function checkTasks(btn){
+  btn.disabled = true; btn.textContent = tr("Reading the round tables…");
+  let r; try{ r = await api("POST",`projects/${state.project.id}/tasks/check`,{}); }catch(e){ btn.disabled=false; btn.textContent=tr("Check my tasks"); return fail(e); }
+  await refreshProject();
+  toast(r.closed.length ? `${r.by}: ${r.closed.length} ${tr(r.closed.length===1?"task closed":"tasks closed")}` : `${r.by}: ${tr("nothing to close yet")}`);
+}
+async function setTask(id, patch){ await api("PUT",`projects/${state.project.id}/tasks/${id}`, patch).catch(fail); refreshProject(); }
+async function delTask(id){ await api("DELETE",`projects/${state.project.id}/tasks/${id}`).catch(fail); refreshProject(); }
+async function addTask(){ const v = $("newTask").value.trim(); if(!v) return; await api("POST",`projects/${state.project.id}/tasks`,{task:v}).catch(fail); refreshProject(); }
+function renderOverview(){
+  const kept = {}; document.querySelectorAll("#side input[id], #side textarea[id]").forEach(el => { if(el.value) kept[el.id] = el.value; });
+  const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest("#side") ? document.activeElement.id : null;
+  _renderOverview();
+  for(const [id, v] of Object.entries(kept)){ const el = document.getElementById(id); if(el && el.value !== v && (el.tagName === "TEXTAREA" || el.type === "text" || !el.type)) el.value = v; }
+  if(focused && document.getElementById(focused)) document.getElementById(focused).focus();
+}
+function _renderOverview(){
+  const p = state.project, ov = p.overview || {}, feats = ov.features || [], decs = ov.decisions || [];
+  const counts = {done:0,in_progress:0,planned:0}; feats.forEach(f=>counts[f.status||"planned"]++);
+  $("side").innerHTML = sideTabs() + `
+    <h3 style="margin-top:0">${esc(p.name)}</h3>
+    ${state.editingSummary
+      ? `<textarea id="ovSum" rows="7">${esc(ov.summary||"")}</textarea><div class="row" style="margin-top:4px"><span class="grow"></span><button class="small" onclick="state.editingSummary=false;renderSide()">${tr("Cancel")}</button><button class="small primary" onclick="saveOverview({summary:$('ovSum').value});state.editingSummary=false">${tr("Save")}</button></div>`
+      : `<div class="ovsum">${ov.summary ? md(ov.summary) : `<span class="hint">${tr(p.ai_off ? "No summary yet. Write one." : "No summary yet. Write one, or press Refresh with AI.")}</span>`}</div>
+         <div class="row" style="margin-top:4px"><button class="small ghost" onclick="state.editingSummary=true;renderSide()">${tr("Edit summary")}</button><span class="grow"></span><button class="small ai-proj" onclick="refreshOverview(this)" title="${tr("A seat reads the project and recent round tables and proposes an update; you review it first")}">${tr("Refresh with AI")}</button></div>`}
+    ${tasksHTML()}
+    <h3>${tr("Features")} <span class="hint">${feats.length ? `<span class="st-done">${counts.done} ${tr("done")}</span> · <span class="st-in_progress">${counts.in_progress} ${tr("in progress")}</span> · ${counts.planned} ${tr("planned")}` : ""}</span></h3>
+    ${feats.map((f,i)=>`<div class="feat"><select class="st-${f.status||"planned"}" onchange="setFeat(${i},{status:this.value})">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${k===(f.status||"planned")?"selected":""}>${tr(v)}</option>`).join("")}</select>
+      <span class="n"><input value="${esc(f.name)}" title="${esc(f.notes||"")}" onchange="setFeat(${i},{name:this.value})"></span><button class="small ghost" onclick="delFeat(${i})">✕</button></div>`).join("") || `<div class="hint">${tr("No features yet.")}</div>`}
+    <div class="row" style="margin-top:6px"><input id="newFeat" placeholder="${tr("New feature")}" onkeydown="if(event.key==='Enter')addFeat()"><button class="small" onclick="addFeat()">${tr("Add")}</button></div>
+    <h3>${tr("Decisions")} <span class="hint">(${decs.length})</span></h3>
+    ${decs.slice().reverse().map(d=>`<div class="dec"><div>${esc(d.q)}</div><div><b>→ ${esc(d.a)}</b> <span class="hint">${d.asked_by?esc(d.asked_by)+" · ":""}${new Date((d.at||0)*1000).toLocaleDateString()}</span> <button class="small ghost" onclick="delDec('${esc(d.id||"")}')" title="${tr("Remove: the AIs may ask again")}">✕</button></div></div>`).join("") || `<div class="hint">${tr(p.ai_off ? "No decisions recorded yet." : "Decisions you make when the AIs ask you appear here, and every round follows them.")}</div>`}
+    ${quickCode()}
+    <div class="hint ai-proj" style="margin-top:10px">${tr("The AIs see this overview and your decisions in every round.")}</div>`;
+}
+async function saveOverview(patch){
+  const ov = Object.assign({}, state.project.overview || {}, patch);
+  await api("PUT","projects/"+state.project.id,{overview:ov}).catch(fail);
+  await refreshProject();
+}
+function setFeat(i, patch){ const f = (state.project.overview?.features||[]).slice(); f[i] = Object.assign({}, f[i], patch); saveOverview({features:f}); }
+function delFeat(i){ const f = (state.project.overview?.features||[]).slice(); f.splice(i,1); saveOverview({features:f}); }
+function addFeat(){ const v = $("newFeat").value.trim(); if(!v) return; saveOverview({features:[...(state.project.overview?.features||[]), {name:v, status:"planned", notes:""}]}); }
+function delDec(id){ saveOverview({decisions:(state.project.overview?.decisions||[]).filter(d=>d.id!==id)}); }
+async function refreshOverview(btn){
+  const seats = state.settings.seats.filter(s=>s.enabled);
+  const who = seats.find(s=>state.active.has(s.id)) || seats[0];
+  btn.disabled = true; btn.textContent = tr("Reading the project…");
+  let r; try{ r = await api("POST",`projects/${state.project.id}/overview/draft`,{seat:who.id}); }catch(e){ btn.disabled=false; btn.textContent=tr("Refresh with AI"); return fail(e); }
+  btn.disabled = false; btn.textContent = tr("Refresh with AI");
+  const old = state.project.overview?.features || [];
+  window._ovDraft = r;
+  modal(`<h2>${tr("Proposed overview")}</h2><p class="hint">${tr("Drafted by")} ${esc(r.by)}. ${tr("Review it, then accept or cancel. Decisions aren't changed.")}</p>
+    <div class="ovsum">${md(r.summary||"")}</div>
+    <h3>${tr("Features")}</h3>${r.features.map(f=>{ const was = old.find(o=>o.name.toLowerCase()===f.name.toLowerCase());
+      return `<div class="feat"><span class="st-${f.status}" style="min-width:86px">${tr(ST[f.status])}</span><span class="n">${esc(f.name)}${f.notes?` <span class="hint">· ${esc(f.notes)}</span>`:""}</span>${!was?`<span class="badge">${tr("new")}</span>`:was.status!==f.status?`<span class="badge">${tr(ST[was.status||"planned"])} → ${tr(ST[f.status])}</span>`:""}</div>`; }).join("")}
+    ${old.filter(o=>!r.features.some(f=>f.name.toLowerCase()===o.name.toLowerCase())).map(o=>`<div class="feat" style="opacity:.6"><span style="min-width:86px">${tr("kept")}</span><span class="n">${esc(o.name)}</span></div>`).join("")}
+    <div class="row" style="margin-top:12px"><span class="grow"></span><button onclick="closeModal()">${tr("Cancel")}</button><button class="primary" onclick="acceptOverview()">${tr("Accept")}</button></div>`);
+}
+function acceptOverview(){
+  const r = window._ovDraft, old = state.project.overview?.features || [];
+  const kept = old.filter(o=>!r.features.some(f=>f.name.toLowerCase()===o.name.toLowerCase()));
+  closeModal(); saveOverview({summary:r.summary, features:[...r.features, ...kept], updated:Date.now()/1000});
+  toast(tr("Overview updated"));
+}
+function renderSide(){
+  const p = state.project; if(!p){ $("side").innerHTML=""; return; }
+  renderOverview();
+  if(document.getElementById("psBody") && !state.psDirty) renderProjectSettings();
+}
+function openProjectSettings(tab){
+  state.psTab = tab || state.psTab || "general";
+  modal(`<div class="row"><h2 class="grow"><img class="ic" src="/icons/settings.png" alt=""> ${tr("Project settings")}: <span class="notr">${esc(state.project.name)}</span></h2><button class="small" onclick="closeModal()">✕</button></div>
+    <div class="sidetabs" id="psTabs"></div><div id="psBody"></div>`, {wide:true});
+  renderProjectSettings();
+}
+function renderProjectSettings(){
+  state.psDirty = false;
+  const p = state.project, c = p.context || {};
+  const tabs = [["general","General"],["permissions","Permissions"],["knowledge","Knowledge"],["code","Code"],["autosave","Autosave"]].filter(([k])=>!(p.ai_off && k==="permissions"));
+  $("psTabs").innerHTML = tabs.map(([k,l])=>`<button class="${state.psTab===k?"on":""}" onclick="state.psTab='${k}';renderProjectSettings()">${tr(l)}</button>`).join("");
+  const S = {
+    general: `<label style="margin-top:0">Name</label><input id="pName" value="${esc(p.name)}">
+    <label>Description: what this project is</label>
+    <textarea id="pDesc" rows="3">${esc(p.description)}</textarea>
+    <label class="toggle" style="margin-top:10px;color:var(--ink)"><input type="checkbox" ${p.ai_off?"":"checked"} onchange="api('PUT','projects/'+state.project.id,{ai_off:!this.checked}).then(()=>refreshProject()).then(()=>{renderProjectSettings();renderChips();}).catch(fail)"> <b>${tr("AIs in this project")}</b></label>
+    <div class="hint" style="margin:2px 0 0 22px">${p.ai_off?tr("Off: only people write here. Nothing is sent to Claude or ChatGPT."):tr("On: Claude, ChatGPT and your other AIs work in this project.")} ${tr("This is the default for every round table; each table can change it with its 🤖 menu.")}</div>
+    <label>Project instructions (added to your general instructions in Settings)</label>
+    <textarea id="pInstr" rows="5" placeholder="e.g. WPF/.NET 10, MVVM, SQL Server Express. Answer in Spanish. Prefer complete files.">${esc(p.instructions)}</textarea>
+    <label class="toggle" style="margin-top:10px;color:var(--ink)"><input type="checkbox" ${p.ask_user!==false?"checked":""} onchange="api('PUT','projects/'+state.project.id,{ask_user:this.checked}).then(refreshProject).catch(fail)"> ${tr("The AIs ask me when a decision is mine (the table pauses)")}</label>
+    <label>Team roles <span class="hint">(optional: what each AI focuses on)</span></label>
+    <div class="row" style="margin-bottom:4px"><span style="width:18px;text-align:center">👤</span><span style="min-width:64px">${tr("You")}</span><input class="roleIn" data-seat="user" list="rolePresets" value="${esc((p.roles||{}).user||"")}" placeholder="${state.settings.user_role?tr("From Settings:")+" "+esc(tr(state.settings.user_role)):tr("e.g. Project manager")}"></div>
+    <datalist id="rolePresets">${ROLE_PRESETS.map(r=>`<option value="${esc(tr(r))}">`).join("")}</datalist>
+    ${state.settings.seats.filter(x=>x.enabled).map(x=>`<div class="row" style="margin-bottom:4px">${seatIcon(x)}<span style="min-width:64px">${esc(x.name)}</span><input class="roleIn" data-seat="${esc(x.id)}" value="${esc((p.roles||{})[x.id]||"")}" placeholder="${x.id==="claude"?"e.g. Builder: designs and writes the main code":x.id==="gpt"?"e.g. Reviewer: checks, tests, finds problems":"e.g. Researcher"}"></div>`).join("")}
+    <label>Summary for guests <span class="hint">(every guest can read this)</span></label>
+    <textarea id="pSum" rows="5" placeholder="What the project is, its stage, what input you'd like. Keep anything private out.">${esc(p.summary||"")}</textarea>
+    <div class="row ai-proj" style="margin-top:4px"><button class="small" onclick="draftSummary(this)" title="An AI drafts it; you review before saving">Draft it</button><span class="hint">Review before saving.</span></div>
+    <div class="row" style="margin-top:6px"><button class="primary small" onclick="saveProject()">Save</button><span class="grow"></span><button class="small" onclick="deleteProject()">Delete project</button></div>
+
+    `,
+    permissions: permissionsHTML(p),
+    knowledge: `<h3><img class="ic" src="/icons/files.png" alt="">Knowledge <span class="hint">(${(p.knowledge||[]).length})</span></h3>
+    ${(p.knowledge||[]).map(k=>`<div class="kf ${k.enabled?"":"off"}"><input type="checkbox" ${k.enabled?"checked":""} onchange="toggleK('${encodeURIComponent(k.name)}',this.checked)" title="Include in context">
+      <span class="n" onclick="editK('${encodeURIComponent(k.name)}')" title="${esc(k.name)}">${esc(k.name)}</span><span class="hint">${fmtSize(k.size)}</span>
+      <button class="small ghost" title="Have a seat condense this into a short brief" onclick="condenseK('${encodeURIComponent(k.name)}')">Brief</button>
+      <button class="small ghost" onclick="delK('${encodeURIComponent(k.name)}')">✕</button></div>`).join("") || `<div class="hint">Notes, specs, imported chats. All enabled files go to every seat.</div>`}
+    <div class="row" style="margin-top:6px">
+      <button class="small" onclick="newNote()">+ Note</button>
+      <button class="small" onclick="$('fileUp').click()">+ Upload files</button>
+      <input type="file" id="fileUp" multiple style="display:none" onchange="uploadFiles(this.files)">
+    </div>
+
+    `,
+    code: `<h3><img class="ic" src="/icons/repository.png" alt="">Code: repos and folders</h3>
+    ${p.linked_folders.map((f,i)=>`<div class="seatcard"><div class="row"><input type="checkbox" style="width:auto" ${f.enabled!==false?"checked":""} onchange="lfSet(${i},'enabled',this.checked)" title="Include in context"><b class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(f.path)}">${esc(f.repo || f.path.split(/[\\/]/).filter(Boolean).pop())}</b>
+      ${f.git?`<button class="small ${f.git.changes.length?"primary":""}" onclick="openCommit(${i})" title="${tr("Review and commit the changes")}">${tr("Commit")}${f.git.changes.length?` (${f.git.changes.length})`:""}</button><button class="small" onclick="lfPull(${i},this)" title="git pull"><img class="ic sm" src="/icons/sync.png" alt="">Pull</button>`:""}<button class="small ghost" onclick="lfDel(${i})" title="Unlink (files stay on disk)">✕</button></div>
+      ${f.git?`<div class="hint">⎇ ${esc(f.git.branch)} · ${f.git.changes.length?f.git.changes.length+" uncommitted changes":"clean"} · last: ${esc((f.git.log.split("\n")[0]||"").slice(8,70))}</div>`:""}
+      <label>File patterns (empty = common code and doc files)</label><input value="${esc(f.include||"")}" placeholder="*.cs,*.xaml,*.md" onchange="lfSet(${i},'include',this.value)"></div>`).join("")}
+    <label>Connect a GitHub repo (URL or owner/repo)</label>
+    <div class="row"><input id="repoNew" placeholder="owner/repo"><button class="small primary" onclick="cloneRepo(this)">Clone</button><button class="small" onclick="browseRepos()" title="List my GitHub repos">Mine</button></div>
+    <label>…or link a folder already on this laptop</label>
+    <div class="row"><input id="lfNew" placeholder="C:\\Users\\you\\source\\repos\\MyProject"><button class="small" onclick="lfAdd()">Add</button></div>
+    <div class="hint" style="margin-top:4px">The seats read the source files plus the branch, recent commits and uncommitted changes. bin, obj, node_modules, Library and Temp are skipped. Clones live in the app's data/repos folder.</div>
+
+    <div class="stat"><img class="ic sm" src="/icons/context.png" alt=""> Context sent to each seat: ${(c.chars||0).toLocaleString()} chars (~${Math.round((c.chars||0)/4).toLocaleString()} tokens) · ${c.knowledge_files||0} knowledge · ${c.code_files||0} code files${c.truncated?' · <b>truncated, raise the limit in Settings or turn files off</b>':''}
+      <br><a href="#" onclick="previewContext();return false">Preview</a></div>`,
+    autosave: `<h3><img class="ic" src="/icons/files.png" alt="" style="filter:hue-rotate(60deg)">Autosave</h3>
+    ${(()=>{ const a = p.autosave_status || {};
+      return `<label class="toggle" style="color:var(--ink)"><input type="checkbox" ${a.enabled!==false?"checked":""} onchange="setAutosave({enabled:this.checked})"> Keep a copy of this project in its folder</label>
+      <div class="hint" style="margin:4px 0 0 22px">${a.enabled===false ? "Off." : a.error ? `<span class="bad">${esc(a.error)}</span>` : !a.target ? "Choose a folder below (or link a code folder) to turn it on." : a.at ? `${tr("Saved")} ${new Date(a.at*1000).toLocaleTimeString()} → <span class="notr">${esc(a.target)}</span>` : `${tr("Saving to")} <span class="notr">${esc(a.target)}</span>…`}</div>
+      <div class="row" style="margin:6px 0 0 22px"><input id="asFolder" value="${esc(a.folder||"")}" placeholder="${tr("Default: the linked code folder")}"><button class="small" onclick="browseInto('asFolder')">Browse…</button><button class="small" onclick="setAutosave({folder:$('asFolder').value.trim(), enabled:true})">Save</button></div>
+      <div class="hint" style="margin:4px 0 0 22px">${tr("Round tables, knowledge, instructions and roles, in a hidden .ondari folder (left out of Git). Restore it with Import → Existing folder.")}</div>
+      <label class="toggle" style="color:var(--ink);margin-top:10px"><input type="checkbox" ${(p.autosave||{}).pointer!==false?"checked":""} onchange="setAutosave({pointer:this.checked})"> ${tr("Tell normal Claude Code and Codex sessions about the round tables")}</label>
+      <div class="hint" style="margin:4px 0 0 22px">${tr("Adds a short Ondari section to CLAUDE.md and AGENTS.md pointing to .ondari/CONTEXT.md (summary, decisions, your tasks, latest round table). Those two files are in Git, so you'll see the change when you commit.")}</div>`; })()}
+    `,
+  };
+  $("psBody").innerHTML = S[state.psTab] || S.general;
+}
+const PERM = {
+  read: {label:"Read only", icon:"👁", desc:"Reads and searches the project; changes nothing."},
+  edit: {label:"Edit files", icon:"✎", desc:"Changes files in the project's folders. Runs no commands."},
+  edit_run: {label:"Edit + run build & tests", icon:"✎▶", desc:"Changes files and may run only the commands listed below."},
+};
+function permOf(seatId){ const v = (state.project?.permissions||{})[seatId]; return PERM[v] ? v : "edit"; }
+function permissionsHTML(p){
+  const seats = state.settings.seats.filter(x=>x.enabled);
+  const off = !$("allowEdits").checked;
+  return (off ? `<div class="qcard" style="margin-bottom:10px"><b>${tr("Edits are switched off for this project's rounds, so every AI is read-only right now.")}</b> <button class="small primary" onclick="$('allowEdits').checked=true;editsChanged().then(renderProjectSettings)">${tr("Turn edits on")}</button></div>` : "") + `<p class="hint">${tr("What each AI may do when")} <b>${tr("Let them edit files")}</b> ${tr("is ticked for a round. With it unticked, every AI is read-only. Guests' messages are always read-only.")}</p>
+    ${seats.map(x=>`<div class="permrow"><span>${seatIcon(x)} ${esc(x.name)}</span><span class="row"><select onchange="setPerm('${esc(x.id)}',this.value)">${Object.entries(PERM).map(([k,v])=>`<option value="${k}" ${permOf(x.id)===k?"selected":""}>${v.icon} ${tr(v.label)}</option>`).join("")}</select><span class="hint">${tr(PERM[permOf(x.id)].desc)}</span></span></div>`).join("")}
+    <label>${tr("Commands the AIs may run at the \"Edit + run build & tests\" level")}</label>
+    <input id="permCmds" value="${esc(p.allowed_commands ?? p.allowed_commands_effective ?? "")}" placeholder="dotnet build, dotnet test">
+    <div class="row" style="margin-top:6px"><span class="hint grow">${tr("Comma-separated. Each command also allows its arguments (e.g. dotnet test --filter …).")}</span><button class="small primary" onclick="setCmds()">${tr("Save")}</button></div>
+    <h3>${tr("How each tool applies it")}</h3>
+    <table class="notr" style="font-size:12.5px;border-collapse:collapse;width:100%"><tr><th></th><th style="text-align:left">👁 ${tr("Read only")}</th><th style="text-align:left">✎ ${tr("Edit files")}</th><th style="text-align:left">✎▶ ${tr("Edit + run")}</th></tr>
+      <tr><td>Claude Code</td><td>dontAsk</td><td>acceptEdits</td><td>acceptEdits + ${tr("only the listed commands")}</td></tr>
+      <tr><td>Codex</td><td>read-only sandbox</td><td>workspace-write</td><td>workspace-write (${tr("commands run inside its sandbox")})</td></tr>
+      <tr><td>Antigravity</td><td>plan</td><td>accept-edits</td><td>auto</td></tr></table>
+    <p class="hint">${tr("All levels: only the project's linked folders, never committing (you commit from the Commit dialog), API keys hidden. Your own Claude Code / Codex settings files can add permissions on top.")}</p>`;
+}
+state.pendingImages = []; state.pendingDocs = [];
+async function attachFiles(files){
+  const imgs = [...files].filter(f=>f.type.startsWith("image/")), docs = [...files].filter(f=>!f.type.startsWith("image/"));
+  if(imgs.length) await attachImages(imgs);
+  for(const f of docs){
+    if(f.size > 50e6){ toast(f.name+": "+tr("documents up to 50 MB")); continue; }
+    toast(tr("Reading")+" "+f.name+"…");
+    const data = await new Promise(r=>{ const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
+    try{ const d = await api("POST",`projects/${state.project.id}/documents`,{name:f.name, data}); state.pendingDocs.push(d);
+      if(!d.chars) toast(`${d.name}: ${tr("no text found")}${d.info?" ("+d.info+")":""}`); }
+    catch(e){ fail(e); }
+  }
+  renderTray();
+}
+async function attachImages(files){
+  for(const f of files){
+    if(!f.type.startsWith("image/")) continue;
+    if(f.size > 20e6){ toast(f.name+": "+tr("images up to 20 MB")); continue; }
+    const data = await new Promise(r=>{ const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
+    const ext = (f.type.split("/")[1]||"png").replace("jpeg","jpg").replace("svg+xml","svg");
+    const name = f.name && f.name !== "image.png" ? f.name : `pasted-${new Date().toISOString().slice(0,19).replace(/[:T]/g,"-")}.${ext}`;
+    try{ const r = await api("POST",`projects/${state.project.id}/images`,{name, data}); state.pendingImages.push(r); }catch(e){ fail(e); }
+  }
+  renderTray();
+}
+function renderTray(){
+  $("imgTray").innerHTML = state.pendingImages.map((im,i)=>`<div class="im"><img src="${imgURL(im.file)}" alt=""><button class="small x" onclick="state.pendingImages.splice(${i},1);renderTray()">✕</button></div>`).join("")
+    + state.pendingDocs.map((d,i)=>`<div class="im doc"><div class="cap notr" style="padding:8px 28px 8px 8px">📄 ${esc(d.name)}<br><span class="hint">${d.chars?fmtChars(d.chars):tr("no text")}${d.info?" · "+esc(d.info):""}</span></div><button class="small x" onclick="state.pendingDocs.splice(${i},1);renderTray()">✕</button></div>`).join("");
+}
+document.addEventListener("paste", e => {
+  if(document.activeElement !== $("input") || !state.project) return;
+  const files = [...(e.clipboardData?.items||[])].filter(it=>it.kind==="file").map(it=>it.getAsFile()).filter(Boolean);
+  if(files.length){ e.preventDefault(); attachFiles(files); }
+});
+["dragover","dragenter"].forEach(ev => document.addEventListener(ev, e => { const c = e.target.closest && e.target.closest("#composer"); if(c && [...(e.dataTransfer?.types||[])].includes("Files")){ e.preventDefault(); c.classList.add("drop"); } }));
+["dragleave","drop"].forEach(ev => document.addEventListener(ev, e => { const c = $("composer"); if(c) c.classList.remove("drop"); }));
+document.addEventListener("drop", e => { if(e.target.closest && e.target.closest("#composer") && e.dataTransfer?.files?.length){ e.preventDefault(); attachFiles(e.dataTransfer.files); } });
+
+/* ---------- @mentions ---------- */
+function seatHandles(x){ return [x.name, ...String(x.aliases||"").split(/[,\s]+/)].map(h=>h.trim().replace(/^@/,"")).filter(Boolean); }
+function norm(h){ return h.toLowerCase().replace(/\s+/g,""); }
+function mentionedSeats(text){
+  const seats = state.settings.seats.filter(x=>x.enabled), out = [];
+  if(/(^|\s)@(all|todos|everyone)\b/i.test(text)) return {all:true, seats:[]};
+  const re = /(^|[\s(])@([\p{L}\p{N}_.\-]+)/gu; let mm;
+  while((mm = re.exec(text))){
+    const h = norm(mm[2]).replace(/[.\-]+$/,"");
+    const hit = seats.find(x=>seatHandles(x).some(a=>norm(a)===h)) || seats.find(x=>seatHandles(x).some(a=>norm(a).startsWith(h) && h.length>=3));
+    if(hit && !out.includes(hit)) out.push(hit);
+  }
+  return {all:false, seats:out};
+}
+function mentionMenu(){
+  const ta = $("input"), pos = ta.selectionStart, before = ta.value.slice(0,pos);
+  const m = before.match(/(^|\s)@([\p{L}\p{N}_.\-]*)$/u);
+  let box = $("mentionBox");
+  if(!m){ if(box) box.remove(); return; }
+  const q = norm(m[2]);
+  const opts = [...state.settings.seats.filter(x=>x.enabled).map(x=>({label:x.name, insert:x.name.replace(/\s+/g,""), seat:x, aliases:String(x.aliases||"")})),
+                {label:tr("all"), insert:"all", aliases:tr("everyone answers")}]
+    .filter(o=>!q || norm(o.label).startsWith(q) || norm(o.insert).startsWith(q) || o.aliases.split(/[,\s]+/).some(a=>norm(a).startsWith(q)));
+  if(!opts.length){ if(box) box.remove(); return; }
+  if(!box){ box = document.createElement("div"); box.id = "mentionBox"; box.className = "mention"; document.body.appendChild(box); }
+  const r = ta.getBoundingClientRect();
+  box.style.left = (r.left + 8) + "px"; box.style.bottom = (window.innerHeight - r.top + 4) + "px"; box.style.top = "auto";
+  state.mIdx = Math.min(state.mIdx||0, opts.length-1); state.mOpts = opts; state.mStart = pos - m[2].length - 1;
+  box.innerHTML = opts.map((o,i)=>`<div class="${i===state.mIdx?"on":""}" onmousedown="event.preventDefault();pickMention(${i})">${o.seat?seatIcon(o.seat):"👥"}<b class="notr">@${esc(o.insert)}</b><span class="hint notr">${esc(o.aliases)}</span></div>`).join("");
+}
+function pickMention(i){
+  const ta = $("input"), o = state.mOpts[i], pos = ta.selectionStart;
+  ta.value = ta.value.slice(0, state.mStart) + "@" + o.insert + " " + ta.value.slice(pos);
+  const c = state.mStart + o.insert.length + 2; ta.setSelectionRange(c, c); ta.focus();
+  const b = $("mentionBox"); if(b) b.remove(); state.mIdx = 0;
+}
+document.addEventListener("input", e => { if(e.target.id === "input"){ state.mIdx = 0; mentionMenu(); } });
+document.addEventListener("keydown", e => {
+  const box = $("mentionBox"); if(!box || document.activeElement !== $("input")) return;
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){ e.preventDefault(); state.mIdx = (state.mIdx + (e.key==="ArrowDown"?1:-1) + state.mOpts.length) % state.mOpts.length; mentionMenu(); }
+  else if(e.key==="Enter"||e.key==="Tab"){ e.preventDefault(); e.stopImmediatePropagation(); pickMention(state.mIdx); }
+  else if(e.key==="Escape"){ box.remove(); }
+}, true);
+document.addEventListener("click", e => { const b = $("mentionBox"); if(b && e.target.id !== "input") b.remove(); });
+
+function isSimpleQuestion(t){
+  t = t.trim();
+  if(t.length > 220 || /```/.test(t) || t.split("\n").length > 3) return false;
+  const l = t.toLowerCase().replace(/@[\p{L}\p{N}_.\-]+/gu, "").trim();
+  const action = /\b(implement|create|build|write|fix|refactor|migrate|add|change|update|design|plan|compare|debate|generate|make|draft|explain|haz|hazme|crea|crear|implementa|implementar|arregla|corrige|escribe|agrega|añade|cambia|actualiza|diseña|planea|compara|genera|redacta|migra|construye|explica|explícame|review|analyze|analyse|check|audit|test|revisa|analiza|audita|prueba|verifica)\b/u;
+  if(action.test(l)) return false;
+  return /\?$/.test(l) || /^(¿|what|what's|whats|which|where|when|who|is|are|does|did|do|how many|how much|status|qué|que|cuál|cual|cuáles|cuales|dónde|donde|cuándo|cuando|quién|quien|cuánto|cuántos|cuantos|hay|está|esta|estado|pendiente|falta)(\s|$)/u.test(l);
+}
+async function askWholeTable(){ state.forceFull = true; try{ await send(true); } finally{ state.forceFull = false; } }
+async function makeImage(){
+  const text = $("input").value.trim();
+  if(!text && !state.pendingImages.length){ toast(tr("Describe the image you want first.")); $("input").focus(); return; }
+  state.makeImage = true; await send(true); state.makeImage = false;
+}
+async function editsChanged(){
+  renderChips();
+  if(state.project) await api("PUT","projects/"+state.project.id,{edits_on:$("allowEdits").checked}).catch(()=>{});
+  state.project.edits_on = $("allowEdits").checked;
+}
+async function setPerm(id, v){ const perms = Object.assign({}, state.project.permissions||{}, {[id]:v}); await api("PUT","projects/"+state.project.id,{permissions:perms}).catch(fail); await refreshProject(); renderChips(); }
+async function setCmds(){ await api("PUT","projects/"+state.project.id,{allowed_commands:$("permCmds").value}).catch(fail); await refreshProject(); toast(tr("Saved")); }
+function fmtSize(n){ return n>1e6 ? (n/1e6).toFixed(1)+" MB" : n>1e3 ? Math.round(n/1e3)+" KB" : n+" B"; }
+
+/* ---------- project actions ---------- */
+function newProject(){
+  const s = state.settings, hasTok = s.github_token_set;
+  modal(`<h2>New project</h2>
+    <label>Name</label><input id="npName" placeholder="My project" oninput="npPath()">
+    <label>Description: what you're building (every seat reads it)</label><textarea id="npDesc" rows="3" placeholder="Left empty with an existing folder: taken from its README"></textarea>
+    <label class="toggle" style="color:var(--ink);margin-top:10px"><input type="checkbox" id="npNoAi"> ${tr("No AIs: a space just for people (you and your guests)")}</label>
+    <div class="hint" style="margin:2px 0 0 22px">${tr("Notes, documents, images, tasks, decisions and conversations with guests, without Claude or ChatGPT. You can turn the AIs on later in Project settings.")}</div>
+    <label style="margin-top:12px">Code</label>
+    <label class="toggle" style="color:var(--ink);display:flex"><input type="radio" name="npMode" value="new" checked onchange="npPath()"> Create a new code folder (with Git) and link it</label>
+    <label class="toggle" style="color:var(--ink);margin-top:4px;display:flex"><input type="radio" name="npMode" value="existing" onchange="npPath()"> Use a folder that already exists on this computer</label>
+    <label class="toggle" style="color:var(--ink);margin-top:4px;display:flex"><input type="radio" name="npMode" value="none" onchange="npPath()"> No code (writing, planning, questions)</label>
+    <div id="npLoc" style="margin:10px 0 0 22px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--soft)">
+      <label style="margin-top:0" id="npLocLabel">📁 ${tr("Where to create the project folder")}</label>
+      <div class="row"><input id="npBase" value="${esc(s.code_base_resolved)}" oninput="npPath()"><button class="small" onclick="browseBase()">${tr("Browse…")}</button></div>
+      <div id="npWhere" class="notr" style="margin-top:6px;font-size:13px;word-break:break-all"></div>
+      <label class="toggle" style="margin-top:8px;color:var(--ink)" id="npGhRow"><input type="checkbox" id="npGh" ${hasTok?"":"disabled"}> Also create a private GitHub repo</label>
+      <div class="hint" id="npGhHint" style="margin:2px 0 0 22px">${hasTok?"Uses your GitHub token from Settings.":"Needs a GitHub token: Settings → Optional."}</div>
+    </div>
+    <div id="npNone" class="hint" style="margin:8px 0 0 22px;display:none"></div>
+    <div class="row" style="margin-top:12px"><span class="grow"></span><button onclick="closeModal()">Cancel</button><button class="primary" id="npGo" onclick="createProject()">Create</button></div>`);
+  window._npExisting = ""; npPath(); $("npName").focus();
+}
+function npMode(){ return (document.querySelector('input[name="npMode"]:checked')||{}).value || "new"; }
+function npPath(){
+  const mode = npMode();
+  $("npLoc").style.display = mode === "none" ? "none" : "";
+  $("npNone").style.display = mode === "none" ? "" : "none";
+  $("npNone").innerHTML = `${tr("No code folder is created. The project is kept in Ondari's data folder:")} <span class="notr">${esc(state.settings.data_dir)}</span>. ${tr("You can link a folder later in Project settings → Code.")}`;
+  $("npLocLabel").textContent = "📁 " + tr(mode === "existing" ? "The folder with your code" : "Where to create the project folder");
+  $("npGhRow").style.display = $("npGhHint").style.display = mode === "new" ? "" : "none";
+  if(mode === "existing"){
+    if($("npBase").value === state.settings.code_base_resolved && !window._npExisting) $("npBase").value = "";
+    $("npBase").placeholder = "C:\\Users\\you\\source\\repos\\MyProject";
+    $("npBase").title = "The folder with your code";
+    $("npWhere").innerHTML = $("npBase").value ? `${tr("Will link:")} <b>${esc($("npBase").value)}</b>` : `<span class="hint">${tr("Choose the folder with your code.")}</span>`;
+    return;
+  }
+  if(!$("npBase").value) $("npBase").value = state.settings.code_base_resolved;
+  $("npBase").title = "Parent folder: the project gets its own folder inside it";
+  const n = ($("npName").value||"project").toLowerCase().replace(/[^a-z0-9-]+/g,"-").replace(/^-+|-+$/g,"") || "project";
+  const sep = state.settings.code_base_resolved.includes("\\") ? "\\" : "/";
+  const base = ($("npBase").value || state.settings.code_base_resolved).replace(/[\\/]+$/,"");
+  $("npWhere").innerHTML = `${tr("The project will be created in:")}<br><b>${esc(base + sep + n)}</b>`;
+  $("npGh").disabled = !state.settings.github_token_set;
+}
+async function browseBase(){
+  try{ const r = await api("POST","pick-folder",{start:$("npBase").value}); if(r.path){ $("npBase").value = r.path; window._npExisting = r.path;
+    if(npMode()==="existing" && !$("npName").value.trim()) $("npName").value = r.path.split(/[\\/]/).filter(Boolean).pop() || "";
+    npPath(); } }
+  catch(e){ fail(e); }
+}
+async function createProject(){
+  const name = $("npName").value.trim(); if(!name) return toast("Give the project a name");
+  $("npGo").disabled = true; $("npGo").textContent = "Creating…";
+  const mode = npMode();
+  if(mode==="existing" && !$("npBase").value.trim()) return toast("Choose the folder with your code");
+  let p; try{ p = await api("POST","projects",{name, description:$("npDesc").value,
+      create_folder: mode==="new", link_folder: mode==="existing" ? $("npBase").value.trim() : "",
+      github: mode==="new" && $("npGh").checked, location: mode==="new" ? $("npBase").value : "", ai_off: $("npNoAi").checked}); }
+  catch(e){ $("npGo").disabled=false; $("npGo").textContent="Create"; return fail(e); }
+  closeModal(); (p.notes||[]).forEach(n=>toast(n));
+  const where = (p.linked_folders||[])[0]?.path;
+  toast(where ? `${tr("Created in")} ${where}` : `${tr("Created in Ondari's data folder")}`);
+  state.settings = await api("GET","settings");
+  await loadProjects(); await openProject(p.id); await newSession();
+}
+async function draftSummary(btn){
+  const seats = state.settings.seats.filter(s=>s.enabled);
+  const who = seats.find(s=>state.active.has(s.id)) || seats[0];
+  btn.disabled = true; btn.textContent = "Drafting…";
+  try{ const r = await api("POST",`projects/${state.project.id}/summary/draft`,{seat:who.id}); $("pSum").value = r.summary; toast("Draft ready. Review it, then Save"); }
+  catch(e){ fail(e); }
+  btn.disabled = false; btn.textContent = "Draft it";
+}
+async function saveProject(quiet){
+  try{ await api("PUT","projects/"+state.project.id,{name:$("pName").value,description:$("pDesc").value,instructions:$("pInstr").value,summary:$("pSum").value,roles:Object.fromEntries([...document.querySelectorAll(".roleIn")].map(i=>[i.dataset.seat,i.value.trim()]))}); }
+  catch(e){ return fail(e); }
+  state.psDirty = false;
+  await loadProjects(); await refreshProject(); renderNav(); toast(tr(quiet ? "Saved ✓" : "Saved"));
+}
+// Typing in Project settings: never redraw over unsaved text, and save the General fields when you leave each one.
+document.addEventListener("input", e => { if(e.target.closest && e.target.closest("#psBody")) state.psDirty = true; });
+document.addEventListener("change", e => {
+  const t = e.target;
+  if(t.closest && t.closest("#psBody") && t.matches("#pName, #pDesc, #pInstr, #pSum, .roleIn")) saveProject(true);
+});
+async function deleteProject(){
+  if(!confirm(`Delete project "${state.project.name}" and all its round tables and notes? This can't be undone.`)) return;
+  await api("DELETE","projects/"+state.project.id).catch(fail);
+  closeAllModals();
+  state.project=null; state.session=null; await loadProjects();
+  state.projects[0] ? openProject(state.projects[0].id) : renderAll();
+}
+async function toggleK(n, on){
+  const name = decodeURIComponent(n); let d = new Set(state.project.disabled_knowledge);
+  on ? d.delete(name) : d.add(name);
+  await api("PUT","projects/"+state.project.id,{disabled_knowledge:[...d]}).catch(fail); refreshProject();
+}
+async function delK(n){ if(!confirm("Delete "+decodeURIComponent(n)+"?")) return; await api("DELETE",`projects/${state.project.id}/knowledge/${n}`).catch(fail); refreshProject(); }
+async function condenseK(n){
+  const seats = state.settings.seats.filter(s=>s.enabled);
+  const who = seats.find(s=>state.active.has(s.id)) || seats[0];
+  toast(`${who.name} is writing a brief…`);
+  try{ const r = await api("POST",`projects/${state.project.id}/knowledge/${n}/condense`,{seat:who.id}); toast("Created "+r.name+" (original turned off)"); }catch(e){ fail(e); }
+  refreshProject();
+}
+async function editK(n){
+  const k = await api("GET",`projects/${state.project.id}/knowledge/${n}`).catch(fail); if(!k) return;
+  modal(`<h2>${esc(k.name)}</h2><textarea id="kEdit" rows="22" style="font-family:var(--mono);font-size:12px">${esc(k.content)}</textarea>
+    <div class="row" style="margin-top:10px"><span class="grow"></span><button onclick="closeModal()">Close</button><button class="primary" onclick="saveK('${n}')">Save</button></div>`, {stack:true});
+}
+async function saveK(n){ await api("PUT",`projects/${state.project.id}/knowledge/${n}`,{content:$("kEdit").value}).catch(fail); closeModal(); refreshProject(); }
+function newNote(){
+  modal(`<h2>New note</h2><label>Name</label><input id="nName" value="notes.md"><label>Content</label><textarea id="nBody" rows="16"></textarea>
+    <div class="row" style="margin-top:10px"><span class="grow"></span><button onclick="closeModal()">Cancel</button><button class="primary" onclick="saveNote()">Add</button></div>`, {stack:true});
+}
+async function saveNote(){ await api("POST",`projects/${state.project.id}/knowledge`,{name:$("nName").value,content:$("nBody").value}).catch(fail); closeModal(); refreshProject(); }
+async function uploadFiles(files){
+  for(const f of files){
+    const ext = (f.name.split(".").pop()||"").toLowerCase();
+    if(["pdf","docx","xlsx","xlsm","pptx","odt","ods","odp","rtf"].includes(ext)){
+      if(f.size > 50e6){ toast(f.name+": "+tr("documents up to 50 MB")); continue; }
+      toast(tr("Reading")+" "+f.name+"…");
+      const data = await new Promise(r=>{ const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
+      try{ const r = await api("POST",`projects/${state.project.id}/knowledge/import`,{name:f.name, data}); toast(`✓ ${r.name} (${fmtChars(r.chars)}${r.info?", "+r.info:""})`); }
+      catch(e){ fail(e); }
+      continue;
+    }
+    if(f.type.startsWith("image/") || ["zip","exe","dll","png","jpg","jpeg","gif","webp","mp3","mp4"].includes(ext)){ toast(f.name+": "+tr("not a text document; attach images in the message box")); continue; }
+    if(f.size > 5e6){ toast(f.name+" is over 5 MB, skipped"); continue; }
+    const text = await f.text();
+    await api("POST",`projects/${state.project.id}/knowledge`,{name:f.name,content:text}).catch(fail);
+  }
+  refreshProject();
+}
+async function continueIn(tool){
+  try{
+    const r = await api("POST",`projects/${state.project.id}/handoff`,{tool, session: state.session?.id});
+    if(r.opened) toast(tr("Opened in a terminal. It starts by reading .ondari/HANDOFF.md"));
+    else modal(`<h2>${tr("Open it yourself")}</h2><p class="hint">${tr("Ondari couldn't open a terminal here. Run this:")}</p><pre class="notr" style="white-space:pre-wrap">${esc(r.manual)}</pre><div class="row"><span class="grow"></span><button onclick="closeModal()">OK</button></div>`);
+  }catch(e){ fail(e); }
+}
+async function setAutosave(patch){
+  const cur = Object.assign({enabled:true, folder:""}, state.project.autosave || {});
+  await api("PUT","projects/"+state.project.id,{autosave:Object.assign(cur, patch)}).catch(fail);
+  setTimeout(refreshProject, 1500); refreshProject();
+}
+async function lfSave(list){ await api("PUT","projects/"+state.project.id,{linked_folders:list}).catch(fail); refreshProject(); }
+function lfAdd(){ const v=$("lfNew").value.trim(); if(!v) return; lfSave([...state.project.linked_folders,{path:v,include:"",enabled:true}]); }
+function lfSet(i,k,v){ const l=structuredClone(state.project.linked_folders); l[i][k]=v; lfSave(l); }
+function lfDel(i){ const l=structuredClone(state.project.linked_folders); l.splice(i,1); lfSave(l); }
+/* ---------- commits: you decide, Ondari runs git ---------- */
+const GITCODE = {"M":"modified","A":"added","D":"deleted","R":"renamed","C":"copied","??":"new","?":"new","U":"conflict"};
+function codeLabel(c){ return tr(GITCODE[c] || GITCODE[c[0]] || GITCODE[c[1]] || c); }
+async function openCommit(i){
+  window._ci = i;
+  const already = document.getElementById("cmBody");
+  modal(`<h2>${tr("Commit changes")}</h2><div id="cmBody"><p class="hint">${tr("Loading…")}</p></div>`, {stack: !already});
+  let r; try{ r = await api("GET",`projects/${state.project.id}/git/status?index=${i}`); }catch(e){ closeModal(); return fail(e); }
+  window._cst = r;
+  if(!r.changes.length){ $("cmBody").innerHTML = `<p>${tr("Nothing to commit: the working tree is clean.")}</p><div class="row"><span class="grow"></span><button onclick="closeModal()">${tr("Close")}</button></div>`; return; }
+  $("cmBody").innerHTML = `<p class="hint notr">⎇ ${esc(r.branch)}${r.remote?" · "+esc(r.remote):""}</p>
+    <div class="row"><label class="toggle" style="color:var(--ink)"><input type="checkbox" checked onchange="document.querySelectorAll('.cmf').forEach(c=>c.checked=this.checked)"> ${r.changes.length} ${tr("changed files")}</label></div>
+    <div class="convlist" style="max-height:30vh">${r.changes.map((c,k)=>`<label><input type="checkbox" class="cmf" value="${esc(c.path)}" checked><span class="badge">${codeLabel(c.code)}</span><span class="grow notr" style="word-break:break-all">${esc(c.path)}</span><a href="#" onclick="showDiff(${k});return false" class="hint">${tr("diff")}</a></label>`).join("")}</div>
+    <div id="cmDiff"></div>
+    <label>${tr("Commit message")}</label><textarea id="cmMsg" rows="4" placeholder="${tr("What changed and why")}"></textarea>
+    <div class="row wrap" style="margin-top:6px">
+      <button class="small ai-proj" onclick="suggestCommit(false,this)">${tr("Suggest message")}</button>
+      <button class="small ai-proj" onclick="suggestCommit(true,this)">${tr("Let the AIs prepare commits")}</button>
+      <span class="grow"></span>
+      ${r.remote?`<label class="toggle" style="color:var(--ink)"><input type="checkbox" id="cmPush"> ${tr("Push after committing")}</label>`:""}
+      <button class="primary" onclick="doCommit()">${tr("Commit")}</button></div>
+    <div id="cmPlan"></div>
+    <p class="hint">${tr("Ondari runs the commit. The AIs only suggest messages; nothing is committed or pushed until you click.")}</p>
+    <div class="row"><span class="grow"></span><button onclick="closeModal()">${tr("Close")}</button></div>`;
+}
+function selectedFiles(){ return [...document.querySelectorAll(".cmf:checked")].map(c=>c.value); }
+async function showDiff(k){
+  const c = window._cst.changes[k];
+  try{ const r = await api("GET",`projects/${state.project.id}/git/diff?index=${window._ci}&path=${encodeURIComponent(c.path)}`);
+    $("cmDiff").innerHTML = `<div class="row" style="margin-top:6px"><b class="grow notr">${esc(c.path)}</b><a href="#" class="hint" onclick="$('cmDiff').innerHTML='';return false">${tr("Hide")}</a></div><pre class="notr" style="max-height:30vh;overflow:auto;font:12px var(--mono);background:var(--soft);padding:8px;border-radius:8px;white-space:pre">${esc(r.diff).replace(/^(\+.*)$/gm,'<span style="color:#2e9e6a">$1</span>').replace(/^(-.*)$/gm,'<span style="color:var(--danger)">$1</span>')}</pre>`;
+  }catch(e){ fail(e); }
+}
+async function suggestCommit(group, btn){
+  const files = selectedFiles(); if(!files.length) return toast(tr("Select at least one file"));
+  const seats = state.settings.seats.filter(s=>s.enabled), who = seats.find(s=>state.active.has(s.id)) || seats[0];
+  const label = btn.textContent; btn.disabled = true; btn.textContent = `${who.name} ${tr("is reading the changes…")}`;
+  let r; try{ r = await api("POST",`projects/${state.project.id}/git/suggest`,{index:window._ci, files, group, seat:who.id}); }
+  catch(e){ btn.disabled=false; btn.textContent=label; return fail(e); }
+  btn.disabled = false; btn.textContent = label;
+  if(!group || r.commits.length === 1){ $("cmMsg").value = r.commits[0].message; $("cmPlan").innerHTML = ""; return toast(`${tr("Message suggested by")} ${r.by}`); }
+  window._plan = r.commits;
+  $("cmPlan").innerHTML = `<h3>${tr("Proposed commits")} <span class="hint">(${tr("by")} ${esc(r.by)})</span></h3>` + r.commits.map((c,k)=>`<div class="gcard"><label class="toggle" style="color:var(--ink)"><input type="checkbox" class="cpk" data-k="${k}" checked> ${tr("Commit")} ${k+1}</label>
+      <textarea class="cpm" data-k="${k}" rows="2" style="margin-top:4px">${esc(c.message)}</textarea><div class="hint notr">${c.files.map(esc).join(" · ")}</div></div>`).join("") +
+    `<div class="row" style="margin-top:6px"><span class="grow"></span><button class="primary" onclick="commitPlan(this)">${tr("Commit these")}</button></div>`;
+}
+async function doCommit(){
+  const files = selectedFiles(), message = $("cmMsg").value.trim();
+  if(!files.length) return toast(tr("Select at least one file")); if(!message) return toast(tr("Write a commit message first"));
+  await runCommits([{files, message}]);
+}
+async function commitPlan(btn){
+  const plan = (window._plan||[]).map((c,k)=>({...c, message: document.querySelector(`.cpm[data-k="${k}"]`).value.trim(), on: document.querySelector(`.cpk[data-k="${k}"]`).checked})).filter(c=>c.on && c.message);
+  if(!plan.length) return toast(tr("Nothing selected"));
+  btn.disabled = true; await runCommits(plan); btn.disabled = false;
+}
+async function runCommits(list){
+  const push = $("cmPush") && $("cmPush").checked; const done = [];
+  for(let k=0;k<list.length;k++){
+    try{ const r = await api("POST",`projects/${state.project.id}/git/commit`,{index:window._ci, files:list[k].files, message:list[k].message, push: push && k===list.length-1});
+      done.push(r.output); if(r.push_error) toast(tr("Committed, but the push failed: ") + r.push_error.slice(0,160)); else if(r.pushed) toast(tr("Committed and pushed"));
+    }catch(e){ fail(e); break; }
+  }
+  if(done.length){ toast(`${done.length} ${tr(done.length===1?"commit created":"commits created")}`); }
+  await refreshProject(); renderMsgs();
+  if(done.length) openCommit(window._ci);
+}
+async function lfPull(i, btn){
+  btn.disabled = true; btn.textContent = "…";
+  try{ const r = await api("POST",`projects/${state.project.id}/repo/pull`,{index:i}); toast(r.output.split("\n").slice(-1)[0]); }catch(e){ fail(e); }
+  refreshProject();
+}
+async function cloneRepo(btn, url){
+  url = url || $("repoNew").value.trim(); if(!url) return toast("Enter a repo URL or owner/repo");
+  if(btn){ btn.disabled = true; btn.textContent = "Cloning…"; }
+  try{ await api("POST",`projects/${state.project.id}/repo`,{url}); toast("Connected "+url); closeModal(); }catch(e){ fail(e); }
+  refreshProject();
+}
+async function browseRepos(){
+  modal(`<h2>Your GitHub repositories</h2><p class="hint">Loading…</p>`, {stack:true});
+  try{
+    const r = await api("GET","github/repos");
+    modal(`<h2>Your GitHub repositories</h2><input placeholder="Filter…" oninput="document.querySelectorAll('#ghList label').forEach(l=>l.style.display=l.textContent.toLowerCase().includes(this.value.toLowerCase())?'':'none')">
+      <div class="convlist" id="ghList">${r.repos.map(x=>`<label><span class="grow">${esc(x.full_name)} ${x.private?'<span class="g">private</span>':""}</span><button class="small" onclick="cloneRepo(this,'${esc(x.clone_url)}')">Connect</button></label>`).join("")}</div>
+      <div class="row" style="margin-top:8px"><span class="grow"></span><button onclick="closeModal()">Close</button></div>`);
+  }catch(e){ closeModal(); fail(e); }
+}
+async function previewContext(){
+  const r = await api("GET","context?project="+encodeURIComponent(state.project.id)).catch(fail); if(!r) return;
+  modal(`<h2>Context preview</h2><p class="hint">First 20,000 characters of what each seat receives.</p><pre style="white-space:pre-wrap;font:12px var(--mono);background:var(--soft);padding:10px;border-radius:8px;max-height:60vh;overflow:auto">${esc(r.preview)}</pre><div class="row"><span class="grow"></span><button onclick="closeModal()">Close</button></div>`, {stack:true});
+}
+
+/* ---------- sessions ---------- */
+async function newSession(){
+  const s = await api("POST",`projects/${state.project.id}/sessions`,{}).catch(fail); if(!s) return;
+  state.sessions = await api("GET",`projects/${state.project.id}/sessions`); state.session = s; renderAll(); $("input").focus();
+}
+async function renameSession(t){ await api("PUT",`projects/${state.project.id}/sessions/${state.session.id}`,{title:t}).catch(fail); state.sessions = await api("GET",`projects/${state.project.id}/sessions`); renderNav(); }
+async function deleteSession(){
+  if(!confirm("Delete this round table?")) return;
+  await api("DELETE",`projects/${state.project.id}/sessions/${state.session.id}`).catch(fail);
+  await openProject(state.project.id);
+}
+async function exportSession(){
+  const r = await api("GET",`projects/${state.project.id}/sessions/${state.session.id}/export`).catch(fail); if(!r) return;
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([r.markdown],{type:"text/markdown"}));
+  a.download = (state.session.title||"round-table").replace(/[^\w -]+/g,"").slice(0,50)+".md"; a.click();
+}
+async function delMsg(id){ await api("DELETE",`projects/${state.project.id}/sessions/${state.session.id}/messages/${id}`).catch(fail); await openSession(state.session.id); }
+function copyMsg(id){ const m = state.session.messages.find(x=>x.id===id); navigator.clipboard.writeText(m.content); toast("Copied"); }
+async function saveToKnowledge(id){
+  const m = state.session.messages.find(x=>x.id===id);
+  const name = prompt("Save this message into the project's knowledge as:", `${m.role==="user"?"note":m.name} - ${state.session.title}`.slice(0,70)+".md"); if(!name) return;
+  await api("POST",`projects/${state.project.id}/knowledge`,{name,content:m.content}).catch(fail); refreshProject(); toast("Saved to project knowledge");
+}
+
+/* ---------- the round table ---------- */
+function lastHuman(){ return [...(state.session?.messages||[])].reverse().find(m=>m.role!=="seat"); }
+function updateAnswerBtn(){
+  const lh = lastHuman(), last = (state.session?.messages||[]).slice(-1)[0];
+  $("answerBtn").style.display = (last && last.role==="guest") ? "" : "none";
+  const guestTurn = lh && lh.role==="guest";
+  $("allowEdits").disabled = guestTurn;
+  $("allowEdits").checked = guestTurn ? false : (state.project ? state.project.edits_on !== false : true);
+  $("allowEdits").parentElement.title = guestTurn ? "Edits are off while answering a guest's message" : "Claude Code and Codex may change files in the linked repo (never commits). Off = read-only.";
+}
+state.running = {};
+async function speakJob(base, body, onNote){
+  const start = await api("POST", base+"/speak", Object.assign({background:true}, body));
+  if(!start.job) return start;                        // an older server answered directly
+  for(;;){
+    await new Promise(r=>setTimeout(r, 1500));
+    let j;
+    try{ j = await api("GET", "jobs/"+start.job); }
+    catch(e){ if(/lost/.test(e.message)) throw e; continue; }   // a missed poll is fine; try again
+    if(j.note && onNote) onNote(tr(j.note));
+    if(j.status === "done"){
+      if(j.code >= 400) throw new Error((j.result && j.result.error) || "error");
+      return j.result;
+    }
+  }
+}
+async function stopRun(){
+  if(!state.session) return;
+  await api("POST",`projects/${state.project.id}/sessions/${state.session.id}/stop`).catch(fail);
+  const r = state.running[state.session.id]; if(r){ r.step = "Stopping after the current answer…"; renderMsgs(thinkingHTML(state.session.id)); }
+}
+function syncRunUI(){
+  const busy = !!(state.session && state.running[state.session.id]);
+  $("sendBtn").disabled = false;
+  $("sendBtn").title = busy ? tr("The table is working. Your message joins the conversation now and the next AI reads it.") : "";
+  $("stopBtn").style.display = busy ? "" : "none";
+  if(typeof applyAiMode === "function" && !aiOffHere()) $("input").placeholder = busy ? tr("The table is working… You can still write: the next AI reads your message.") : tr("Ask the table… Type @ to call one AI. Paste or drop images and documents. (Ctrl+Enter to send)");
+  renderNav();
+}
+async function send(allowEmpty){
+  if(!state.session) return;
+  const sess = state.session, sid = sess.id, pid = state.project.id;
+  if(state.running[sid]){   // the table is working: your message joins the conversation now
+    const text = $("input").value.trim(), imgs = state.pendingImages.slice(), docs = state.pendingDocs.slice();
+    if(!text && !imgs.length && !docs.length) return;
+    try{
+      const r = await api("POST", `projects/${pid}/sessions/${sid}/messages`, {content:text, images:imgs, docs});
+      $("input").value = ""; state.pendingImages = []; state.pendingDocs = []; renderTray();
+      sess.messages.push(r.message); state.stick = true; renderMsgs(thinkingHTML(sid));
+      toast(tr("Sent. The next AI in this round reads it; if the round ends first, they answer it right after."));
+    }catch(e){ fail(e); }
+    return;
+  }
+  const text = $("input").value.trim();
+  const imgs = state.pendingImages.slice(), docs = state.pendingDocs.slice();
+  if(!text && !imgs.length && !docs.length && !allowEmpty) return;
+  if(aiOffHere()){
+    if(!text && !imgs.length && !docs.length) return;
+    try{
+      const r = await api("POST", `projects/${pid}/sessions/${sid}/messages`, {content:text, images:imgs, docs});
+      $("input").value = ""; state.pendingImages = []; state.pendingDocs = []; renderTray();
+      sess.messages.push(r.message);
+      if(r.title !== sess.title){ sess.title = r.title; $("sessTitle").value = r.title; state.sessions = await api("GET",`projects/${pid}/sessions`); renderNav(); }
+      state.stick = true; renderMsgs();
+    }catch(e){ fail(e); }
+    return;
+  }
+  const ment = mentionedSeats(text);
+  let order = state.settings.seats.filter(s=>s.enabled && state.active.has(s.id));
+  if(ment.all) order = state.settings.seats.filter(s=>s.enabled);
+  else if(ment.seats.length) order = ment.seats;
+  const explicit = !!(ment.all || ment.seats.length);
+  if(!order.length){ toast("Turn on at least one seat"); return; }
+  let mode = $("mode").value, synth = $("synth").value;
+  const simple = !state.forceFull && !imgs.length && !docs.length && text && mode !== "single" && mode !== "quick"
+                 && state.settings.quick_answers !== false && isSimpleQuestion(text);
+  if(state.makeImage){ mode = "image"; synth = ""; }
+  else if(mode === "quick" || simple){ mode = "quick"; synth = ""; }
+  else if(ment.seats.length === 1){ mode = "single"; }
+  if(ment.seats.length && !state.makeImage) toast(tr("Only")+" "+ment.seats.map(x=>"@"+x.name).join(", ")+" "+tr("will answer"));
+  if($("allowEdits").checked && mode==="independent") toast("Edits are off in Independent mode, so two seats don't change the same files at once");
+  const base = `projects/${pid}/sessions/${sid}`;
+  state.running[sid] = {project: pid, step: tr("Starting…")}; syncRunUI();
+  try{
+    if(text || imgs.length || docs.length){
+      const r = await api("POST", base+"/messages", {content:text, images:imgs, docs});
+      $("input").value = ""; state.pendingImages = []; state.pendingDocs = []; renderTray();
+      sess.messages.push(r.message);
+      if(r.title !== sess.title){ sess.title = r.title; $("sessTitle").value = r.title; state.sessions = await api("GET",`projects/${pid}/sessions`); }
+      state.stick = true; renderMsgs(thinkingHTML(sid));
+    }
+    const started = await api("POST", base+"/round", {seats: order.map(x=>x.id), mode, synth, rounds: +$("rounds").value, explicit,
+      allow_edits: $("allowEdits").checked && !$("allowEdits").disabled});
+    if(mode === "quick" && simple && started.order) toast(`${tr("Simple question: quick answer from")} ${started.order[0]}`);
+  }catch(e){ delete state.running[sid]; syncRunUI(); return fail(e); }
+  watchRun(pid, sid);
+}
+function thinkingHTML(sid){
+  const r = state.running[sid]; if(!r) return "";
+  return `<div class="msg"><div class="bubble thinking">${esc(tr(r.step||"Working…"))} <span class="hint jobnote">${esc(r.note?tr(r.note):"")}</span></div></div>`;
+}
+async function watchRun(pid, sid){
+  const r = state.running[sid] || (state.running[sid] = {project: pid});
+  if(r.watching) return; r.watching = true; syncRunUI();
+  let seen = 0;
+  for(;;){
+    await new Promise(ok=>setTimeout(ok, 1500));
+    let st; try{ st = await api("GET",`projects/${pid}/sessions/${sid}/run`); }catch(e){ continue; }
+    r.step = st.step; r.note = st.note;
+    const here = state.session && state.session.id === sid;
+    if(here && (st.updated !== seen || !st.running)){
+      seen = st.updated;
+      try{ const fresh = await api("GET",`projects/${pid}/sessions/${sid}`); if(state.session && state.session.id===sid){ state.session = fresh; } }catch(e){}
+    }
+    if(!st.running){
+      delete state.running[sid];
+      const errs = (st.errors||[]).map(e=>`<div class="msg error"><div class="bubble">${esc(e)}</div></div>`).join("");
+      if(state.session && state.session.id===sid){ renderMsgs(errs); $("sessTitle").value = state.session.title; }
+      const title = st.title || "";
+      if(st.paused){ toast((state.session && state.session.id===sid ? "" : title+": ") + `${st.paused.name} ${tr("has questions for you. The table continues when you answer.")}`);
+        const el = state.session && state.session.id===sid && $("q_"+st.paused.id); if(el) el.scrollIntoView({behavior:"smooth", block:"center"}); }
+      else if(!(state.session && state.session.id===sid)) toast(`✓ ${title}: ${tr("the table finished")}`);
+      if(state.project && state.project.id===pid){ state.sessions = await api("GET",`projects/${pid}/sessions`).catch(()=>state.sessions); refreshProject().catch(()=>{}); }
+      syncRunUI(); return;
+    }
+    if(state.session && state.session.id===sid) renderMsgs(thinkingHTML(sid));
+  }
+}
+/* ---------- questions for the user ---------- */
+function answeredIds(){ return new Set((state.session?.messages||[]).filter(m=>m.answers_to).map(m=>m.answers_to)); }
+function questionsHTML(m){
+  if(!m.questions || !m.questions.length) return "";
+  if(answeredIds().has(m.id)) return `<div class="qcard done"><span class="ok">✓</span> ${tr("Answered")}</div>`;
+  return `<div class="qcard" id="q_${m.id}"><div class="qhead">${seatIcon(seat(m.seat_id))}<b>${esc(m.name)}</b> ${tr("needs your decision")}</div>` +
+    m.questions.map((q,i)=>`<div class="q"><div class="qtext">${esc(q.question)}</div>${q.why?`<div class="hint">${esc(q.why)}</div>`:""}
+      <div class="row wrap qopts">${(q.options||[]).map((o,j)=>`<button class="small qopt" data-m="${m.id}" data-i="${i}" onclick="pickOpt(this)">${esc(o)}</button>`).join("")}</div>
+      <input class="qin" id="qa_${m.id}_${i}" placeholder="${tr("Or write your own answer")}"></div>`).join("") +
+    `<div class="row" style="margin-top:8px"><span class="hint grow">${tr("Your answers are saved as decisions every later round follows.")}</span><button class="primary small" onclick="answerQs('${m.id}')">${tr("Send answers")}</button></div></div>`;
+}
+function pickOpt(btn){
+  const {m, i} = btn.dataset;
+  btn.parentElement.querySelectorAll(".qopt").forEach(b=>b.classList.toggle("sel", b===btn));
+  $(`qa_${m}_${i}`).value = btn.textContent;
+}
+async function answerQs(mid){
+  const m = state.session.messages.find(x=>x.id===mid); if(!m || state.running[state.session.id]) return;
+  const answers = m.questions.map((q,i)=>({q:q.question, a:($(`qa_${mid}_${i}`).value||"").trim(), by:m.name}));
+  if(!answers.some(a=>a.a)) return toast(tr("Answer at least one question"));
+  const content = `${tr("My answers to")} ${m.name}:\n` + answers.map(a=>`- ${a.q} → ${a.a || tr("(no preference, you decide)")}`).join("\n");
+  try{
+    const r = await api("POST",`projects/${state.project.id}/sessions/${state.session.id}/messages`,{content, answers_to:mid, decisions:answers.filter(a=>a.a)});
+    state.session.messages.push(r.message); state.stick = true; renderMsgs(); refreshProject();
+  }catch(e){ return fail(e); }
+  send(true);
+}
+
+/* ---------- modals ---------- */
+function modal(html, opts){
+  const root = $("modalRoot"), layers = root.querySelectorAll(":scope > .modal-bg");
+  const top = layers[layers.length-1];
+  const el = document.createElement("div"); el.className = "modal-bg";
+  el.onclick = e => { if(e.target === el) closeModal(); };
+  el.innerHTML = `<div class="modal ${opts&&opts.wide?"wide":""}">${html}</div>`;
+  if(top && opts && opts.stack){ top.style.display = "none"; root.appendChild(el); }
+  else if(top){ root.replaceChild(el, top); }
+  else root.appendChild(el);
+}
+function closeModal(){
+  const root = $("modalRoot"), layers = root.querySelectorAll(":scope > .modal-bg");
+  if(!layers.length) return;
+  layers[layers.length-1].remove();
+  const below = layers[layers.length-2]; if(below) below.style.display = "";
+}
+function closeAllModals(){ $("modalRoot").innerHTML = ""; }
+
+function openSettings(first){
+  const s = state.settings;
+  modal(`<h2>Settings</h2>
+    <p class="hint">${first?"One-time setup. ":""}Ondari uses your <b>Claude</b> and <b>ChatGPT</b> plans through their official command-line tools, Claude Code and Codex. No API keys and no extra charges: each reply counts toward your normal plan limits.</p>
+    <div id="setupBox" class="setup">Checking…</div>
+    <h3 style="margin-top:16px">${tr("General instructions")}</h3>
+    <textarea id="gInstr" rows="4" placeholder="${tr("e.g. Answer in Spanish. Keep explanations brief. I'm learning React: explain new concepts.")}">${esc(s.general_instructions||"")}</textarea>
+    <div class="hint">${tr("For every project and every AI. Each project's instructions and team roles add to these and win when they're more specific.")}</div>
+    <h3 style="margin-top:16px">${tr("Your role on the team")}</h3>
+    <div class="row wrap">${ROLE_PRESETS.map(r=>`<button class="small ${s.user_role===r||s.user_role===tr(r)?"primary":""}" onclick="$('uRole').value='${esc(tr(r))}';this.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('primary',b===this))">${tr(r)}</button>`).join("")}</div>
+    <input id="uRole" style="margin-top:6px" value="${esc(s.user_role||"")}" placeholder="${tr("Or write your own, e.g. Lab director and tester")}">
+    <div class="hint">${tr("The AIs work with you as a teammate in that role: they hand you tasks (shown in the Overview), ask you what's yours to decide, and give you a part in Team up when it fits. Each project can change it in Team roles.")}</div>
+    <h3 style="margin-top:16px">${tr("Who goes first")}</h3>
+    <select id="turnOrder" style="width:auto">
+      <option value="rotate" ${(s.turn_order||"rotate")==="rotate"?"selected":""}>${tr("Take turns: each round a different AI starts (all equal)")}</option>
+      <option value="random" ${s.turn_order==="random"?"selected":""}>${tr("Random order every round")}</option>
+      <option value="seat" ${s.turn_order==="seat"?"selected":""}>${tr("Always in seat order (as listed under Seats)")}</option></select>
+    <div class="hint">${tr("Applies to rounds, debates (each debate round is opened by the next AI), independent answers, quick answers, images and Team up's planner. @mentions and \"First seat only\" always follow your choice.")}</div>
+    <label class="toggle" style="margin-top:8px"><input type="checkbox" id="quickAns" ${s.quick_answers!==false?"checked":""}> ${tr("Simple questions (status, what's pending…) get a quick, short answer from one AI")}</label>
+    <div class="row" style="margin-top:16px"><h3 style="margin:0" class="grow">Seats</h3><button class="primary small" onclick="openAddAI()">+ Add an AI (Gemini, local models, APIs…)</button></div>
+    <div id="addAiBox"></div><div id="seatEd"></div>
+    
+    <details style="margin-top:14px"><summary class="hint" style="cursor:pointer">Optional: API keys, GitHub token, limits</summary>
+    <p class="hint">API keys are only used by seats set to the <code>anthropic</code> or <code>openai</code> provider. Those are billed per use, separately from your subscriptions. Leave them empty to stay on your plans.</p>
+    <div class="row"><div class="grow"><label>Anthropic API key (Claude)</label><input id="kA" placeholder="${s.anthropic_api_key_set?"saved "+esc(s.anthropic_api_key):"sk-ant-…"}"></div>
+    <div class="grow"><label>OpenAI API key (ChatGPT)</label><input id="kO" placeholder="${s.openai_api_key_set?"saved "+esc(s.openai_api_key):"sk-…"}"></div></div>
+    <label>GitHub token (optional: for listing and cloning private repos; otherwise your normal git sign-in is used)</label><input id="kG" placeholder="${s.github_token_set?"saved "+esc(s.github_token):"github_pat_…"}">
+    <label>Your name (guests see it on your messages)</label><input id="dispName" value="${esc(s.display_name||"Host")}">
+    <label>Your projects and settings are stored in</label><div class="row"><input class="notr" value="${esc(s.data_dir||"")}" readonly><button class="small" onclick="navigator.clipboard.writeText('${esc((s.data_dir||"").replace(/\\/g,"\\\\"))}');toast('Copied')">Copy</button></div>
+    <div class="hint">Back this folder up. Updating Ondari never touches it.</div>
+    <label>Where new project folders go</label><input id="codeBase" value="${esc(s.code_base_dir||"")}" placeholder="${esc(s.code_base_resolved)}">
+    <div class="row"><div class="grow"><label>Max output tokens per reply</label><input id="maxT" type="number" value="${s.max_tokens}"></div>
+    <div class="grow"><label>Context limit (characters per seat)</label><input id="ctxL" type="number" value="${s.context_char_limit}"></div></div>
+    </details>
+    <div class="hint" style="margin-top:12px">${tr("Window")}: ${tr({desktop:"desktop window", app:"app window (Microsoft Edge)", browser:"browser tab", headless:"no window", starting:"starting"}[(s.window||{}).mode]||"?")}${(s.window||{}).note?` <span class="notr">· ${esc(s.window.note)}</span>`:""}</div>
+    <div class="row" style="margin-top:8px"><span class="hint grow notr">Ondari ${esc(s.version||"")} · <a href="#" onclick="openAboutOver();return false">${tr("About")}</a></span><button class="local-only" onclick="openConnections()">🔌 ${tr("Connections")}</button><button class="local-only" onclick="openPhone()">📱 ${tr("Phone")}</button><button class="local-only" onclick="quitApp()" title="${tr("Stop Ondari completely")}">${tr("Quit")}</button><button onclick="closeModal()">Cancel</button><button class="primary" onclick="saveSettings()">Save</button></div>`);
+  window._seats = structuredClone(s.seats); renderSeatEd(); checkSetup();
+}
+async function checkSetup(){
+  const box = $("setupBox"); if(!box) return;
+  let c; try{ c = await api("GET","check"); }catch(e){ box.textContent = e.message; return; }
+  const cc = c["claude-code"], cx = c["codex"];
+  const line = (ok, label, detail) => `<div>${ok?'<span class="ok">✓</span>':'<span class="bad">✗</span>'} <b>${label}</b> <span class="hint">${esc(detail)}</span></div>`;
+  let h = line(cc.installed, "Claude Code", cc.installed ? cc.version : "not found") + line(cx.installed, "Codex", cx.installed ? (cx.version + (cx.login ? " · " + cx.login : "")) : "not found");
+  if(!cc.installed || !cx.installed){
+    h += `<ol style="margin:8px 0 0;padding-left:20px;line-height:1.8">
+      <li>Install <b>Node.js LTS</b> from nodejs.org (needed once for both tools).</li>
+      <li>Open <b>PowerShell</b> and run:<br>${!cc.installed?"<code>npm install -g @anthropic-ai/claude-code</code><br>":""}${!cx.installed?"<code>npm install -g @openai/codex</code>":""}</li>
+      <li>Sign in once with your existing accounts:<br>${!cc.installed?"<code>claude</code>: choose your Claude account, then type <code>/exit</code><br>":""}${!cx.installed?"<code>codex login</code>: choose <i>Sign in with ChatGPT</i>":""}</li>
+      <li>Restart Ondari and come back here to check.</li></ol>`;
+  } else {
+    h += `<div class="hint" style="margin-top:6px">If a seat says it isn't signed in: run <code>claude</code> or <code>codex login</code> once in PowerShell. Don't set ANTHROPIC_API_KEY / OPENAI_API_KEY in Windows; Ondari hides them from the tools anyway, so they always use your plans.</div>`;
+  }
+  const seatsNow = (window._seats || state.settings.seats).filter(x=>x.enabled);
+  if(seatsNow.some(x=>x.provider==="antigravity")){
+    const ag = c["antigravity"] || {};
+    h += `<div style="margin-top:8px">` + line(ag.installed, "Antigravity CLI (Gemini)", ag.installed ? ag.version : "not found") + `</div>`;
+    if(!ag.installed) h += `<div class="hint">Install it from <a href="https://antigravity.google/docs/install" target="_blank" rel="noopener">antigravity.google ↗</a>, then run <code>agy</code> once in PowerShell and sign in with your Google account. Free accounts have lower daily limits than Google AI Pro/Ultra.</div>`;
+  }
+  box.innerHTML = h + `<div style="margin-top:6px"><button class="small" onclick="checkSetup()">Check again</button></div>`;
+}
+function openAboutOver(){ openAbout(true); }
+function openAbout(stacked){
+  const v = esc(state.settings.version || "");
+  modal(`<div style="display:flex;gap:14px;align-items:center"><img src="/icons/app-256.png" alt="" style="width:64px;height:64px;border-radius:14px"><div><h2 style="margin:0">Ondari ${v}</h2><div class="hint">Claude and ChatGPT at one table, on your own computer.</div></div></div>
+    <p>Free for noncommercial use under the PolyForm Noncommercial License 1.0.0.</p>
+    <p><b>Built with Claude Opus 5.5 by Anthropic.</b></p>
+    <p class="hint">Ondari is an independent project. It is not affiliated with, endorsed by, or sponsored by Anthropic, OpenAI, Google or any other AI provider. Claude and Claude Code are trademarks of Anthropic; ChatGPT and Codex are trademarks of OpenAI; Gemini and Antigravity are trademarks of Google. Ondari only runs the official tools and APIs you set up yourself.</p>
+    <div class="row" style="margin-top:12px"><span class="grow"></span><button onclick="closeModal()">Back</button></div>`, {stack: !!stacked});
+}
+/* Ready-made seats. kind: sub = uses a subscription/account sign-in, local = free on your computer, api = API key */
+const PRESETS = [
+  {id:"claude-code", kind:"sub", name:"Claude", label:"Claude Code", sub:"Your Claude plan (Pro/Max)", provider:"claude-code", model:"", color:"#d97757"},
+  {id:"codex", kind:"sub", name:"ChatGPT", label:"Codex", sub:"Your ChatGPT plan (Plus/Pro)", provider:"codex", model:"", color:"#10a37f"},
+  {id:"antigravity", kind:"sub", name:"Gemini", label:"Antigravity CLI (Gemini)", sub:"Your Google account: free tier or Google AI Pro/Ultra · experimental", provider:"antigravity", model:"", color:"#4285f4"},
+  {id:"ollama", kind:"local", name:"Local", label:"Ollama", sub:"Free models on your computer", provider:"ollama", model:"llama3.1", base_url:"http://localhost:11434", color:"#6b7cff", link:"https://ollama.com/download"},
+  {id:"lmstudio", kind:"local", name:"LM Studio", label:"LM Studio", sub:"Free models on your computer", provider:"openai", base_url:"http://localhost:1234/v1", model:"", color:"#8a63d2", link:"https://lmstudio.ai/"},
+  {id:"gemini-api", kind:"api", name:"Gemini", label:"Gemini API", sub:"Google AI Studio key · has a free tier", provider:"openai", base_url:"https://generativelanguage.googleapis.com/v1beta/openai", model:"gemini-flash-latest", color:"#4285f4", link:"https://aistudio.google.com/apikey"},
+  {id:"openrouter", kind:"api", name:"OpenRouter", label:"OpenRouter", sub:"Hundreds of models with one key", provider:"openai", base_url:"https://openrouter.ai/api/v1", model:"", color:"#6467f2", link:"https://openrouter.ai/keys"},
+  {id:"mistral", kind:"api", name:"Mistral", label:"Mistral", sub:"Mistral AI models", provider:"openai", base_url:"https://api.mistral.ai/v1", model:"mistral-large-latest", color:"#fa520f", link:"https://console.mistral.ai/api-keys"},
+  {id:"groq", kind:"api", name:"Groq", label:"Groq", sub:"Very fast open models · has a free tier", provider:"openai", base_url:"https://api.groq.com/openai/v1", model:"", color:"#f55036", link:"https://console.groq.com/keys"},
+  {id:"deepseek", kind:"api", name:"DeepSeek", label:"DeepSeek", sub:"DeepSeek models", provider:"openai", base_url:"https://api.deepseek.com", model:"deepseek-chat", color:"#4d6bfe", link:"https://platform.deepseek.com/api_keys"},
+  {id:"xai", kind:"api", name:"Grok", label:"xAI (Grok)", sub:"xAI models", provider:"openai", base_url:"https://api.x.ai/v1", model:"", color:"#555555", link:"https://console.x.ai/"},
+  {id:"anthropic", kind:"api", name:"Claude API", label:"Anthropic API", sub:"Claude by API key", provider:"anthropic", model:"", color:"#c96442", link:"https://console.anthropic.com/settings/keys"},
+  {id:"openai", kind:"api", name:"OpenAI API", label:"OpenAI API", sub:"GPT models by API key", provider:"openai", base_url:"", model:"", color:"#0f9d7a", link:"https://platform.openai.com/api-keys"},
+  {id:"custom", kind:"api", name:"Custom", label:"Other OpenAI-compatible", sub:"Any service with an OpenAI-style API", provider:"openai", base_url:"", model:"", color:"#888888"},
+];
+const KIND = {sub:"Uses your subscription", local:"Free · runs on your computer", api:"API key · pay per use or free tier"};
+function presetOf(x){ return PRESETS.find(p=>p.id===x.preset) || PRESETS.find(p=>p.provider===x.provider && (p.base_url||"")===(x.base_url||"")) || null; }
+function openAddAI(){
+  const group = k => `<h3 style="margin:14px 0 6px">${tr(KIND[k])}</h3><div class="aigrid">` + PRESETS.filter(p=>p.kind===k).map(p=>`<button class="aicard" onclick="addPreset('${p.id}')"><span class="seatbadge" style="background:${p.color}">${esc(p.name[0])}</span><span><b>${esc(p.label)}</b><br><span class="hint">${esc(tr(p.sub))}</span></span></button>`).join("") + `</div>`;
+  $("addAiBox").innerHTML = `<div class="setup"><div class="row"><b class="grow">${tr("Add an AI to the table")}</b><button class="small" onclick="$('addAiBox').innerHTML=''">${tr("Close")}</button></div>${group("sub")}${group("local")}${group("api")}
+    <p class="hint">${tr("API seats are billed by each company (some have free tiers). Their keys are stored only on this computer.")}</p></div>`;
+}
+function addPreset(id){
+  const p = PRESETS.find(x=>x.id===id);
+  const n = _seats.filter(x=>x.name.startsWith(p.name)).length;
+  _seats.push({id:"seat"+Date.now().toString(36), preset:p.id, name: n ? `${p.name} ${n+1}` : p.name, provider:p.provider, model:p.model||"", base_url:p.base_url||"", api_key:"", enabled:true, color:p.color});
+  $("addAiBox").innerHTML = ""; renderSeatEd(); checkSetup();
+  toast(tr("Added. Fill in what it needs below, then Save."));
+}
+function renderSeatEd(){
+  $("seatEd").innerHTML = _seats.map((s,i)=>{ const pr = presetOf(s); const needsKey = s.provider==="anthropic" || (s.provider==="openai" && !/localhost|127\.0\.0\.1/.test(s.base_url||""));
+    return `<div class="seatcard"><div class="row" style="margin-bottom:4px"><span class="hint">${pr?esc(pr.label)+" · ":""}${tr(KIND[pr?pr.kind:(["claude-code","codex","antigravity"].includes(s.provider)?"sub":s.provider==="ollama"?"local":"api")])}</span><span class="grow"></span>${pr&&pr.link?`<a class="hint" href="${esc(pr.link)}" target="_blank" rel="noopener">${tr(pr.kind==="api"?"Get a key ↗":"Download ↗")}</a>`:""}</div><div class="row">
+    <input type="checkbox" style="width:auto" ${s.enabled?"checked":""} onchange="_seats[${i}].enabled=this.checked" title="Enabled">
+    <input type="color" value="${s.color}" style="width:38px;padding:2px" onchange="_seats[${i}].color=this.value">
+    <input value="${esc(s.name)}" onchange="_seats[${i}].name=this.value" style="max-width:120px">
+    <select onchange="_seats[${i}].provider=this.value;_seats[${i}].preset='';renderSeatEd()" style="max-width:230px;min-width:150px">${[["claude-code","Claude Code (your Claude plan)"],["codex","Codex (your ChatGPT plan)"],["antigravity","Antigravity CLI (your Google account)"],["ollama","Ollama (local)"],["openai","OpenAI-compatible API"],["anthropic","Anthropic API"]].map(([p,l])=>`<option value="${p}" ${p===s.provider?"selected":""}>${l}</option>`).join("")}</select>
+    <input list="ml${i}" value="${esc(s.model)}" onchange="_seats[${i}].model=this.value" placeholder="${["claude-code","codex","antigravity"].includes(s.provider)?"default model of your plan":"model id (↻ lists them)"}"><datalist id="ml${i}"></datalist>
+    <button class="small" onclick="fetchModels(${i})" title="List available models">↻</button>
+    <button class="small ghost" onclick="_seats.splice(${i},1);renderSeatEd()">✕</button></div>
+    <div class="row" style="margin-top:6px"><span class="hint" style="white-space:nowrap">${tr("Aliases for @")}</span><input value="${esc(s.aliases||"")}" placeholder="${tr("e.g. claudio, cl")}" onchange="_seats[${i}].aliases=this.value" style="max-width:260px"><span class="hint">${tr("Call it with")} <b class="notr">@${esc((s.name||"").replace(/\s+/g,""))}</b>${s.aliases?` ${tr("or")} <b class="notr">${esc(String(s.aliases).split(/[,\s]+/).filter(Boolean).map(a=>"@"+a.replace(/^@/,"")).join(" "))}</b>`:""}</span></div>
+    ${needsKey?`<label>API key ${s.api_key?"("+tr("saved")+" "+esc(s.api_key)+")":""}</label><input type="password" autocomplete="off" placeholder="${s.api_key?tr("leave empty to keep the saved key"):tr("paste the key")}" onchange="_seats[${i}].api_key=this.value">`:""}
+    ${["openai","ollama"].includes(s.provider)?`<details ${!pr||pr.id==="custom"?"open":""}><summary class="hint" style="cursor:pointer;margin-top:6px">${tr("Advanced: base URL")}</summary><input value="${esc(s.base_url||"")}" placeholder="${s.provider==="ollama"?"http://localhost:11434":"https://api.openai.com/v1"}" onchange="_seats[${i}].base_url=this.value"></details>`:""}</div>`; }).join("");
+}
+function addSeat(){ openAddAI(); }
+async function fetchModels(i){
+  await saveSettings(true);
+  try{ const r = await api("GET","models?seat="+encodeURIComponent(_seats[i].id)); $("ml"+i).innerHTML = r.models.map(m=>`<option value="${esc(m)}">`).join(""); toast(r.models.length+" models found; click the model box to pick one"); }
+  catch(e){ fail(e); }
+}
+async function saveSettings(keepOpen){
+  const body = {seats:_seats, max_tokens:+$("maxT").value, context_char_limit:+$("ctxL").value, code_base_dir:$("codeBase").value, display_name:$("dispName").value, general_instructions:$("gInstr").value, quick_answers:$("quickAns").checked, user_role:$("uRole").value.trim(), turn_order:$("turnOrder").value};
+  if($("kA").value) body.anthropic_api_key = $("kA").value;
+  if($("kO").value) body.openai_api_key = $("kO").value;
+  if($("kG").value) body.github_token = $("kG").value;
+  state.settings = await api("PUT","settings",body).catch(fail);
+  for(const s of state.settings.seats) if(s.enabled && !state.active.has(s.id)) state.active.add(s.id);
+  if(!keepOpen){ closeModal(); renderAll(); toast("Settings saved"); }
+}
+
+/* ---------- import ---------- */
+function openImport(tab){
+  tab = tab || "export";
+  const t = (id, label) => `<button class="small ${tab===id?"primary":""}" onclick="openImport('${id}')">${label}</button>`;
+  let body = "";
+  if(tab === "export") body = `
+    <p class="hint">Request a data export in each app's settings. You'll get a .zip by email. Choose the .zip, or the folder you unzipped it into, or its conversations.json. The file is read here on your PC.</p>
+    <div class="row"><input id="impPath" placeholder="C:\\Users\\you\\Downloads\\chatgpt-export.zip"><button class="small" onclick="browseImport('file')">File…</button><button class="small" onclick="browseImport('folder')">Folder…</button><button class="primary" onclick="parseImport()">Read</button></div>
+    <div id="impOut"></div>`;
+  if(tab === "roundtable") body = `
+    <p class="hint">Bring in projects from another Ondari: an older copy of the app, a backup, or another computer. Choose its <b>data</b> folder, its <b>projects</b> folder, or a single project folder. Nothing is changed or deleted there.</p>
+    <div class="row"><input id="rtPath" placeholder="C:\\Users\\you\\Downloads\\roundtable\\data"><button class="small" onclick="browseInto('rtPath')">Browse…</button><button class="primary" onclick="importRT()">Import</button></div>
+    <div class="row" style="margin-top:10px"><span class="hint grow">Don't know where it is?</span><button class="small" onclick="scanRescue('rtOut')">Search this computer</button></div>
+    <div id="rtOut"></div>`;
+  if(tab === "folder") body = `
+    <p class="hint">Turn a folder that's already on this computer (a repo, a website, a game) into a project. The folder is linked, not copied; its README becomes the description.</p>
+    <div class="row"><input id="fpPath" placeholder="C:\\Users\\you\\source\\repos\\MyProject"><button class="small" onclick="browseInto('fpPath')">Browse…</button><button class="primary" onclick="importFolderProject()">Create project</button></div>`;
+  modal(`<h2>Import</h2>
+    <div class="row" style="margin:6px 0 10px">${t("export","Claude / ChatGPT export")}${t("roundtable","Ondari or Round Table projects")}${t("folder","Existing folder")}</div>${body}
+    <div class="row" style="margin-top:12px"><span class="grow"></span><button onclick="closeModal()">Close</button></div>`);
+}
+async function browseImport(kind){
+  try{ const r = await api("POST", kind==="file" ? "pick-file" : "pick-folder", {start:""}); if(r.path) $("impPath").value = r.path; }catch(e){ fail(e); }
+}
+async function browseInto(id){
+  try{ const r = await api("POST","pick-folder",{start:$(id).value}); if(r.path) $(id).value = r.path; }catch(e){ fail(e); }
+}
+async function importRT(path){
+  path = path || $("rtPath").value.trim(); if(!path) return toast("Choose a folder first");
+  let r; try{ r = await api("POST","import/roundtable",{path, include_settings:true}); }catch(e){ return fail(e); }
+  const msg = (r.imported.length ? `Imported ${r.imported.length}: ${r.imported.join(", ")}` : "Nothing new to import") + (r.skipped.length ? ` · already here: ${r.skipped.join(", ")}` : "");
+  toast(msg);
+  state.settings = await api("GET","settings");
+  await loadProjects(); if(state.projects[0]) await openProject(r.imported.length ? state.projects[0].id : (state.project||state.projects[0]).id); else renderAll();
+  if($("rtOut")) $("rtOut").innerHTML = `<p class="ok">${esc(msg)}</p>`;
+}
+async function importFolderProject(){
+  const path = $("fpPath").value.trim(); if(!path) return toast("Choose the folder with your code");
+  const name = path.split(/[\\/]/).filter(Boolean).pop() || "Project";
+  let p; try{ p = await api("POST","projects",{name, link_folder:path}); }catch(e){ return fail(e); }
+  closeModal(); await loadProjects(); await openProject(p.id); await newSession();
+}
+async function scanRescue(target){
+  const box = $(target); if(!box) return;
+  box.innerHTML = `<p class="hint">Searching your Downloads, Desktop, Documents and other usual folders…</p>`;
+  let r; try{ r = await api("GET","rescue/scan"); }catch(e){ box.innerHTML = ""; return fail(e); }
+  box.innerHTML = r.found.length ? r.found.map(f=>`<div class="gcard"><div class="row"><b class="grow notr" style="word-break:break-all">${esc(f.path)}</b><button class="small primary" onclick="importRT(this.dataset.p)" data-p="${esc(f.path)}">Import</button></div>
+      <div class="hint">${f.count} ${f.count===1?"project":"projects"}: <span class="notr">${esc(f.projects.slice(0,6).join(", "))}${f.count>6?"…":""}</span>${f.already_imported?" · "+tr("copied before"):""}</div></div>`).join("")
+    : `<p class="hint">No earlier Ondari data found in the usual folders. If you know where the old copy is, choose its data folder above.</p>`;
+}
+async function parseImport(){
+  $("impOut").innerHTML = `<p class="hint">Reading…</p>`;
+  let r; try{ r = await api("POST","import/parse",{path:$("impPath").value}); }catch(e){ $("impOut").innerHTML = `<p style="color:var(--danger)">${esc(e.message)}</p>`; return; }
+  window._imp = r;
+  const projOpts = state.projects.map(p=>`<option value="${p.id}" ${state.project&&state.project.id===p.id?"selected":""}>${esc(p.name)}</option>`).join("");
+  let h = `<p><b>${r.source==="chatgpt"?"ChatGPT":r.source==="claude"?"Claude":"Unknown"}</b> export · ${r.conversations.length} chats${r.projects.length?` · ${r.projects.length} projects`:""}</p>`;
+  if(r.projects.length){
+    h += `<h3>Claude projects</h3><p class="hint">Becomes a Ondari project with its instructions and documents.</p><div class="convlist">` +
+      r.projects.map(p=>`<label><span class="grow">${esc(p.name)} <span class="g">${p.docs} docs</span></span><button class="small" onclick="importProject('${p.id}',this)">Import as project</button></label>`).join("") + `</div>`;
+  }
+  if(r.conversations.length){
+    h += `<h3>Chats</h3><div class="row"><input id="impFilter" placeholder="Filter by title…" oninput="filterImp()"><select id="impProj">${projOpts}</select></div>
+      <div class="convlist" id="impList"></div>
+      <div class="row" style="margin-top:8px"><span class="hint grow" id="impCount"></span><button onclick="closeModal()">Close</button><button class="primary" onclick="attachImport()">Add selected to project</button></div>
+      <p class="hint">Long chats use a lot of context. After importing, press <b>Brief</b> next to a file to have a seat condense it.</p>`;
+  }
+  $("impOut").innerHTML = h; if(r.conversations.length) filterImp();
+}
+function filterImp(){
+  const q = ($("impFilter").value||"").toLowerCase();
+  const list = _imp.conversations.filter(c=>(c.title+" "+c.group).toLowerCase().includes(q)).slice(0,500);
+  $("impList").innerHTML = list.map(c=>`<label><input type="checkbox" value="${esc(c.id)}"><span class="grow">${esc(c.title)} ${c.group?`<span class="g">· project ${esc(c.group.slice(0,14))}</span>`:""}</span><span class="g">${c.count} msgs</span></label>`).join("");
+  $("impCount").textContent = `${list.length} shown`;
+}
+async function attachImport(){
+  const ids = [...document.querySelectorAll("#impList input:checked")].map(i=>i.value);
+  if(!ids.length) return toast("Select at least one chat");
+  const pid = $("impProj").value; if(!pid) return toast("Create a project first");
+  const r = await api("POST","import/attach",{import_id:_imp.import_id,project:pid,conversations:ids}).catch(fail); if(!r) return;
+  toast(`Added ${r.written.length} chats`);
+  document.querySelectorAll("#impList input:checked").forEach(i=>i.checked=false);
+  if(state.project && state.project.id===pid) refreshProject();
+}
+async function importProject(id, btn){
+  btn.disabled = true;
+  const p = await api("POST","import/project",{import_id:_imp.import_id,project_id:id}).catch(fail); if(!p) return;
+  btn.textContent = "Imported"; await loadProjects(); await openProject(p.id);
+}
+
+/* ---------- guests: live refresh, requests, share ---------- */
+let lastStamp = 0;
+async function pollLive(){
+  try{
+    if(state.session && !state.running[state.session.id]){
+      const st = await api("GET",`projects/${state.project.id}/sessions/${state.session.id}/stamp`);
+      if(lastStamp && st.updated !== lastStamp){
+        const keep = $("input").value;
+        state.session = await api("GET",`projects/${state.project.id}/sessions/${state.session.id}`);
+        renderMsgs(); $("input").value = keep;
+      }
+      lastStamp = st.updated;
+    }
+    const runs = await api("GET","runs");
+    for(const [sid, r] of Object.entries(runs)){ if(!state.running[sid] || !state.running[sid].watching){ state.running[sid] = Object.assign(state.running[sid]||{}, {project:r.project, step:r.step}); watchRun(r.project, sid); } }
+    const ev = await api("GET","guest-events");
+    renderBanner(ev.pending);
+    if(state.project && !document.querySelector(".side input:focus, .side textarea:focus") && Date.now() - (window._lastSideRefresh||0) > 15000){
+      window._lastSideRefresh = Date.now(); refreshProject();
+    }
+  }catch(e){}
+  setTimeout(pollLive, 3000);
+}
+function renderBanner(pending){
+  $("banner").innerHTML = (pending||[]).map(p=>`<div class="req"><img class="ic" src="/icons/team.png" alt="">
+    <span class="grow"><b>${esc(p.name)}</b> ${p.kind==="participate"?"asks to participate in":"asks to see the project files of"} <i>${esc(p.session)}</i></span>
+    <button class="small primary" onclick="decide('${p.guest}','${p.kind}',true)">Approve</button><button class="small" onclick="decide('${p.guest}','${p.kind}',false)">Deny</button></div>`).join("");
+}
+async function decide(gid, kind, yes){
+  const body = yes ? (kind==="participate" ? {role:"participant"} : {knowledge_ok:true}) : {deny:kind};
+  await api("PUT","guests/"+gid, body).catch(fail);
+  const ev = await api("GET","guest-events").catch(()=>({pending:[]})); renderBanner(ev.pending);
+  if($("shareBody")) loadShare();
+}
+function openShare(){
+  modal(`<h2>Share this round table</h2>
+    <p class="hint">Guests open a link in their browser. They start <b>read-only</b>, and you approve if they ask to participate or to see the project files. The AIs only answer a guest when you press <b>Let the table answer</b>, and guests can never trigger file edits.</p>
+    <div id="shareBody"><p class="hint">Loading…</p></div>
+    <div class="row" style="margin-top:12px"><span class="grow"></span><button onclick="closeModal()">Close</button></div>`);
+  loadShare();
+}
+async function loadShare(){
+  let r; try{ r = await api("GET",`guests?project=${encodeURIComponent(state.project.id)}&session=${encodeURIComponent(state.session.id)}`); }catch(e){ return fail(e); }
+  window._addrs = r.addresses; let h = "";
+  if(!r.enabled){
+    h = `<div class="setup">Guest access is off. Turning it on opens a guest-only port (${state.settings.guest_port||8766}) that accepts Tailscale and local-network connections only, and only shows what you share.
+      <div style="margin-top:8px"><button class="primary" onclick="setGuests(true)">Turn on guest access</button></div>
+      <div class="hint" style="margin-top:8px">For someone in another city: you both install <b>Tailscale</b> (free), and you share this computer with them from the Tailscale admin page. Details in the README. Windows may ask to allow Ondari through the firewall: allow it.</div></div>`;
+    $("shareBody").innerHTML = h; return;
+  }
+  if(r.error) h += `<p class="bad">${esc(r.error)}</p>`;
+  h += `<div class="row" style="margin:4px 0 8px"><span class="hint grow">${tr("How guests can connect is set in Connections.")}</span><button class="small local-only" onclick="openConnections()">🔌 ${tr("Connections…")}</button></div>`;
+  if(!r.addresses.length) h += `<p class="hint">${tr("No address for guests yet: turn on guest access and open at least one way to connect in Connections.")}</p>`;
+  h += `<label>Invite someone</label><div class="row"><input id="gName" placeholder="Their name"><button class="primary" onclick="invite()">Create link</button></div>`;
+  h += r.guests.length ? r.guests.map(g=>`<div class="gcard"><div class="row"><b class="grow">${esc(g.name)}</b>
+      ${g.revoked?'<span class="badge">revoked</span>':`<span class="badge">${g.role==="participant"?"can participate":"read-only"}</span>`}
+      <span class="hint">${g.last_seen?("seen "+new Date(g.last_seen*1000).toLocaleString()):"not opened yet"}</span></div>
+      ${g.revoked?"":`<div class="row" style="margin-top:6px"><select id="addr_${g.id}" style="width:auto;max-width:260px">${r.addresses.map((a,i)=>`<option value="${i}">${esc(a.kind)}: ${esc(a.url)}</option>`).join("")}</select>
+        <button class="small" onclick="copyLink('${g.id}','${esc(g.path)}')">Copy link</button></div>
+      <div class="row" style="margin-top:6px">
+        <label class="toggle"><input type="checkbox" ${g.role==="participant"?"checked":""} onchange="setGuest('${g.id}',{role:this.checked?'participant':'viewer'})"> Can participate</label>
+        <label class="toggle"><input type="checkbox" ${g.knowledge_ok?"checked":""} onchange="setGuest('${g.id}',{knowledge_ok:this.checked})"> Can see project files</label>
+        <span class="grow"></span><button class="small" onclick="setGuest('${g.id}',{revoked:true})">Revoke</button></div>`}
+      ${g.revoked?`<div class="row" style="margin-top:6px"><span class="grow"></span><button class="small" onclick="delGuest('${g.id}')">Remove</button></div>`:""}</div>`).join("")
+    : `<p class="hint">No guests yet.</p>`;
+  h += `<div class="row" style="margin-top:12px"><span class="grow"></span><button class="small" onclick="setGuests(false)">Turn off guest access</button></div>`;
+  $("shareBody").innerHTML = h;
+}
+async function setGuests(on){
+  state.settings = await api("PUT","settings",{guests_enabled:on}).catch(fail) || state.settings; loadShare();
+}
+async function invite(){
+  const name = $("gName").value.trim(); if(!name) return toast("Write their name first");
+  await api("POST","guests",{project:state.project.id, session:state.session.id, name}).catch(fail); loadShare();
+}
+async function setGuest(id, body){ await api("PUT","guests/"+id, body).catch(fail); loadShare(); }
+async function delGuest(id){ await api("DELETE","guests/"+id).catch(fail); loadShare(); }
+function copyLink(id, path){
+  const a = (window._addrs||[])[+$("addr_"+id).value]; if(!a) return toast("No address available");
+  navigator.clipboard.writeText(a.url + path); toast("Link copied. Send it privately: anyone with it can view.");
+}
+
+document.addEventListener("keydown", e => { if(e.key==="Enter" && (e.ctrlKey||e.metaKey) && document.activeElement===$("input")) send(); });
+init().catch(fail);
+setTimeout(pollLive, 3000);
+</script>
+</body>
+</html>
