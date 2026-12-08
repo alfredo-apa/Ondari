@@ -1,0 +1,24 @@
+# Your projects, chats, settings and API keys: never commit these
+data/
+guests.json
+settings.json
+.ondari/
+.roundtable/
+*.log
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Build output (build_exe.bat)
+build/
+dist/
+*.spec
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vs/
+.vscode/
+.idea/
