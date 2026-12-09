@@ -1,11 +1,18 @@
 name: Release
 
-# Push a tag like v0.15.0 to build Ondari.exe on Windows, test it, and publish a GitHub release with it.
+# Make a release on GitHub (Releases → Draft a new release → tag v0.15.0 → Publish), or push a tag like v0.15.0:
+# this builds Ondari.exe on Windows, tests it, and attaches it and the source zip to the release.
 # "Run workflow" by hand builds the .exe without publishing (download it from the run's Artifacts).
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
   workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -86,4 +93,13 @@ jobs:
           $notes += "Built with Claude Opus 5.5 by Anthropic. Free for noncommercial use (PolyForm Noncommercial 1.0.0)."
           $notes -join "`n" | Out-File -Encoding utf8 notes.md
           $pre = if ($v -match '^0\.' -or $v -match '-') { "--prerelease" } else { "" }
-          gh release create "v$v" out/Ondari.exe "out/Ondari-$v-source.zip" --title "Ondari $v" --notes-file notes.md $pre
+          gh release view "v$v" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            # Made on the website: add the files, and the changelog notes if the release has none.
+            gh release upload "v$v" out/Ondari.exe "out/Ondari-$v-source.zip" --clobber
+            $body = gh release view "v$v" --json body --jq .body
+            if (-not $body.Trim()) { gh release edit "v$v" --notes-file notes.md }
+            if ($pre) { gh release edit "v$v" --prerelease }
+          } else {
+            gh release create "v$v" out/Ondari.exe "out/Ondari-$v-source.zip" --title "Ondari $v" --notes-file notes.md $pre
+          }
