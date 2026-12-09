@@ -1,6 +1,7 @@
 # Inviting guests
 
-Share one round table with someone through a private link. Guests only need a web browser.
+Share one round table, or a whole project, with someone through a private link. Guests only need a web browser,
+or their own Ondari if they have it.
 
 <p align="center"><img src="images/screenshot-guest-es.png" width="720" alt="What a read-only guest sees (Spanish interface)"></p>
 
@@ -8,7 +9,7 @@ Share one round table with someone through a private link. Guests only need a we
 
 | | Read-only guest | Participant |
 |---|---|---|
-| See the shared round table, live | ✓ | ✓ |
+| See the shared round table (or every table of a shared project), live | ✓ | ✓ |
 | Read the project's **Summary for guests** | ✓ | ✓ |
 | Write messages | | ✓ |
 | Read the project's knowledge files | only if you allow it | only if you allow it |
@@ -21,9 +22,16 @@ and you can change both permissions, or **Revoke** the link, at any time from **
 
 ## How to invite someone
 
-1. Open the round table, then click **Share**.
+1. Open the round table and click **Share**, or click **Share project** in the Overview.
 2. Click **Turn on guest access** (once). Windows may ask to allow Ondari through the firewall. Allow it.
-3. Type their name, then **Create link**.
+3. Type their name and choose:
+   - **What they see**: *This round table*, or *The whole project* (every table, including ones you start later;
+     they pick the table they're reading).
+   - **For how long**: *1 hour*, *1 day*, *1 week* (the link stops working by itself), or *Permanent* (until you
+     revoke it). You can change it later, or give access again to an expired guest.
+   - **Let them keep a copy in their Ondari app**: see [Guests who have Ondari](#guests-who-have-ondari).
+
+   Then **Create link**.
 4. Pick the address (see below), then **Copy link**, and send it privately. Anyone with the link can view.
 5. Optionally, write the project's **Summary for guests**. It appears on their first visit.
 
@@ -60,6 +68,20 @@ Ondari must be open on your computer while guests use it.
 If the link doesn't open for them, check that Tailscale is connected on both sides, that Ondari is open,
 and that Windows Firewall allows Ondari (Tailscale networks can count as "public", so allow both).
 
+## Guests who have Ondari
+
+A guest who has Ondari can follow your project from their own app instead of the browser: in the sidebar,
+**Shared with me → Add an invite link**, and paste your link. They see your tables there, write to them if they can
+participate, and ask for permissions the same way.
+
+- With **Can keep a copy** on, their Ondari saves a copy of what they can see (messages, and project files if you
+  share those). When your computer is off or unreachable, they see **No connection** and can still read that copy.
+- Without it, nothing is saved on their side: they see **No connection** and nothing else until you're back.
+- Turning **Can keep a copy** off, revoking the link, or the link expiring deletes their copy the next time their
+  Ondari tries to connect.
+
+Their Ondari connects to the same guest address as a browser would (Funnel, Tailscale, same Wi-Fi…).
+
 ## Things to keep in mind
 
 - **Your plans pay for every answer.** Claude and ChatGPT reply through your own accounts, which is why the AIs
@@ -67,6 +89,8 @@ and that Windows Firewall allows Ondari (Tailscale networks can count as "public
 - **Guests see what the AIs write.** If an AI quotes code or files in a reply, guests can read it. The AIs are told
   to treat guest messages as untrusted and never reveal secrets, but don't rely on that alone: keep credentials
   out of shared repos.
-- **Links are like passwords.** Send them privately, and revoke them when you're done.
+- **Links are like passwords.** Send them privately, and revoke them when you're done (or make them temporary).
+- **A copy you allow can't be recalled from a computer that never connects again.** Only allow it for people you
+  trust with that content.
 - On a local network the connection is plain HTTP. Over Tailscale it's encrypted.
 

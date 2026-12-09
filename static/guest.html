@@ -55,6 +55,7 @@ footer{border-top:1px solid var(--line);padding:10px 18px;background:var(--panel
   <header>
     <img src="/icons/app-64.png" alt="">
     <div><h1 id="title">Ondari</h1><div class="sub" id="sub"></div></div>
+    <select id="tablePick" style="display:none;max-width:260px;font:inherit;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink)" onchange="pickTable(this.value)"></select>
     <button id="aboutBtn" onclick="openAbout()" style="margin-left:auto;display:none">About this project</button>
     <span class="chip" id="role" style="margin-left:0">Connecting…</span>
     <button id="langBtn" onclick="const o=['auto','en','es'];rtSetLang(o[(o.indexOf(rtLangPref())+1)%3])" title="Language / Idioma"></button>
@@ -66,7 +67,8 @@ footer{border-top:1px solid var(--line);padding:10px 18px;background:var(--panel
 <div id="modalRoot"></div>
 <script>
 const TOKEN = location.pathname.split("/").filter(Boolean)[1] || "";
-const st = { msgs: [], since: 0, total: 0, data: null, sending: false };
+const st = { msgs: [], since: 0, total: 0, data: null, sending: false, table: "" };
+try{ st.table = sessionStorage.getItem("rt-table-"+TOKEN) || ""; }catch(e){}
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -107,7 +109,13 @@ function render(){
   document.title = d.session.title + " · Ondari";
   $("aboutBtn").style.display = (d.project.summary || d.project.description) ? "" : "none";
   if(d.project.summary && !st.aboutShown){ st.aboutShown = true; try{ if(!sessionStorage.getItem("rt-about-"+TOKEN)){ sessionStorage.setItem("rt-about-"+TOKEN,"1"); openAbout(); } }catch(e){} }
-  $("role").textContent = d.guest.role === "participant" ? `${d.guest.name} · can participate` : `${d.guest.name} · read-only`;
+  $("role").textContent = (d.guest.role === "participant" ? `${d.guest.name} · ${tr("can participate")}` : `${d.guest.name} · ${tr("read-only")}`)
+    + (d.guest.expires ? ` · ${tr("until")} ${new Date(d.guest.expires*1000).toLocaleString([], {dateStyle:"short", timeStyle:"short"})}` : "");
+  const tp = $("tablePick");
+  if(d.guest.scope === "project" && (d.tables||[]).length){
+    tp.style.display = "";
+    tp.innerHTML = d.tables.map(t=>`<option value="${esc(t.id)}" ${t.id===d.table?"selected":""}>${esc(t.title)}</option>`).join("");
+  } else tp.style.display = "none";
   const atBottom = $("msgs").scrollHeight - $("msgs").scrollTop - $("msgs").clientHeight < 60;
   $("msgs").innerHTML = st.msgs.length ? st.msgs.map(m => `<div class="msg ${m.kind}" style="--c:${esc(m.color||"")}">
       <div class="who">${icon(m)}${esc(m.name)}<span class="meta">${m.kind==="guest"?"guest":m.kind==="host"?"host":""}${m.tag?" · "+esc(tr(m.tag)):""}</span></div>
@@ -135,7 +143,10 @@ function renderFoot(){
 }
 async function poll(){
   try{
-    const d = await gapi("GET", "state?since=" + st.since);
+    const gen = st.gen = (st.gen||0) + 1;
+    const d = await gapi("GET", "state?since=" + st.since + "&table=" + encodeURIComponent(st.table));
+    if(gen !== st.gen) return;   // the table changed while this was loading
+    if(d.table && d.table !== st.table){ st.table = d.table; }
     if(d.session.total < st.total){ st.msgs = []; st.since = 0; st.total = 0; return poll(); }  // host deleted something
     st.msgs.push(...d.messages);
     if(d.messages.length) st.since = d.messages[d.messages.length-1].ts;
@@ -145,15 +156,21 @@ async function poll(){
     if(changed && !(document.activeElement && document.activeElement.id === "input" && !d.messages.length)) render();
   }catch(e){
     $("role").textContent = "Disconnected";
-    if(/isn't valid/.test(e.message)){ $("msgs").innerHTML = `<div class="empty err">${esc(tr(e.message))}</div>`; $("foot").innerHTML = ""; return; }
+    if(/isn't valid|expired/.test(e.message)){ $("msgs").innerHTML = `<div class="empty err">${esc(tr(e.message))}</div>`; $("foot").innerHTML = ""; return; }
   }
-  setTimeout(poll, 2500);
+  clearTimeout(st.timer); st.timer = setTimeout(poll, 2500);
+}
+function pickTable(id){
+  st.table = id; st.msgs = []; st.since = 0; st.total = 0;
+  try{ sessionStorage.setItem("rt-table-"+TOKEN, id); }catch(e){}
+  $("msgs").innerHTML = `<div class="empty">${tr("Loading…")}</div>`;
+  clearTimeout(st.timer); poll();
 }
 async function ask(kind){ try{ await gapi("POST","request",{kind}); st.data.guest.requests[kind] = true; renderFoot(); }catch(e){ alert(e.message); } }
 async function send(){
   const t = $("input").value.trim(); if(!t || st.sending) return;
   st.sending = true; $("sendBtn").disabled = true;
-  try{ await gapi("POST","message",{content:t}); $("input").value = ""; }catch(e){ alert(e.message); }
+  try{ await gapi("POST","message",{content:t, table:st.table}); $("input").value = ""; }catch(e){ alert(e.message); }
   st.sending = false; if($("sendBtn")) $("sendBtn").disabled = false;
 }
 function openAbout(){
@@ -170,6 +187,7 @@ document.addEventListener("keydown", e => { if(e.key==="Enter" && (e.ctrlKey||e.
 $("credit").innerHTML = RT_LANG === "es"
   ? 'Compartido con <b>Ondari</b>, gratis para uso no comercial · hecho con Claude Opus 5.5 de Anthropic'
   : 'Shared with <b>Ondari</b>, free for noncommercial use · built with Claude Opus 5.5 by Anthropic';
+$("credit").innerHTML += `<br>${tr("Have Ondari? Open it and add this link under")} <b>${tr("Shared with me")}</b> ${tr("to follow along from your app.")}`;
 $("langBtn").textContent = "🌐 " + ({auto:"Auto",en:"English",es:"Español"}[rtLangPref()]);
 poll();
 </script>

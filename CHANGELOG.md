@@ -5,6 +5,20 @@ All notable changes to Ondari (called Round Table before 0.14.0) are listed here
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-09
+### Added
+- **Share a whole project**, not just one table: **Share project** in the Overview, or *The whole project* in Share.
+  Guests pick the table they're reading, including tables you start later.
+- **Temporary or permanent invites**: 1 hour, 1 day, 1 week, or until you revoke. Change it later, or give an expired
+  guest access again.
+- **Shared with me**: if a guest has Ondari, they add your link in their own app and follow your project or table
+  there, write when allowed, and ask for permissions.
+- **Keep a copy** (per guest, off by default): their Ondari saves what they can see, so they can read it when your
+  computer is off. They see **No connection** while you're away. Turning it off, revoking or expiring deletes the copy.
+- The guest page tells guests who have Ondari how to follow along from their app.
+### Changed
+- The Share window is translated into Spanish.
+
 ## [0.15.0] - 2026-12-08
 ### Added
 - **Ondari.exe from GitHub.** Each version is built on Windows by GitHub, checked to start, and published on the

@@ -7,7 +7,7 @@ Free for noncommercial use · Windows-first desktop app · English / Español</p
 
 <p align="center"><a href="README.es.md">Leer en español</a></p>
 
-> **Preview (0.15).** Ondari is in public testing. It works and is used daily, but expect rough edges and
+> **Preview (0.16).** Ondari is in public testing. It works and is used daily, but expect rough edges and
 > changes before 1.0. Please [report problems](CONTRIBUTING.md#reporting-a-problem).
 >
 > Ondari was called **Round Table** before 0.14. Updating moves your projects over by itself.
@@ -57,10 +57,12 @@ It runs on the **subscriptions you already have**. Ondari drives each company's 
 **From anywhere**
 - **Your phone**: use Ondari from Android or iPhone while your computer works at home, installed from the
   browser like an app, with notifications. See [Phone](docs/phone.md).
-- **Guests**: share a round table through a private link. Guests start **read-only**; you approve if they can take
-  part or see project files, and the AIs only answer them when you say so. See [Guests](docs/guests.md).
+- **Guests**: share a round table or a whole project through a private link, for an hour, a day, a week or
+  permanently. Guests start **read-only**; you approve if they can take part or see project files, and the AIs only
+  answer them when you say so. Guests who have Ondari follow it under **Shared with me**, with a copy they can read
+  offline if you allow it. See [Guests](docs/guests.md).
 - **Connections**: you open each way in by hand (Tailscale, same Wi-Fi, other private networks, or a public address
-  through Cloudflare, ngrok or one you set up yourself, such as Tailscale Funnel), separately for your devices and
+  through Tailscale Funnel, Cloudflare, ngrok or one you set up yourself), separately for your devices and
   for guests, with optional auto-close.
 
 **And also**

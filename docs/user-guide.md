@@ -246,7 +246,8 @@ Each API seat stores its own key on your computer. **↻** lists the models a se
 
 - **[Phone](phone.md)**: use Ondari from your phone while your computer works, paired once with a code, with
   optional notifications.
-- **[Guests](guests.md)**: share one round table with someone through a private link.
+- **[Guests](guests.md)**: share a round table or a whole project through a private link, for a while or
+  permanently. Guests with Ondari follow it under **Shared with me**, with a saved copy if you allow it.
 - **🔌 Connections** (Settings): one place to open and close each way in, separately for your devices and for guests:
   Tailscale, same Wi-Fi, other private networks, extra address ranges, and a public address (Cloudflare quick
   tunnel, Cloudflare with your domain, ngrok, or one you set up yourself, such as Tailscale Funnel) that can close

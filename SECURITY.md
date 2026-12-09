@@ -24,6 +24,15 @@ only talk to its own server (strict Content-Security-Policy). A guest can't make
 Knowledge files are hidden until the host approves, guests can't make the AIs answer, and a guest message
 can never trigger file edits. Messages are length- and rate-limited.
 
+**Guest links can be limited in time and scope.**
+An invite covers one round table or one project, never more, and can expire by itself (1 hour, 1 day, 1 week). A
+whole-project guest can only switch between that project's tables. A copy for a guest's own Ondari is only served when
+you allow it, and their Ondari deletes it when you take that back, revoke, or the link expires (the next time it
+connects).
+
+**Shared with me fetches only what you add.**
+Your Ondari only connects to invite links you paste, as a guest, and keeps a copy only when the host allows it.
+
 **Your own devices need pairing.**
 Phone access is off by default. When on, a third server (port 8767) only accepts the networks you open in
 **Connections** (Tailscale by default) and only paired devices: pairing needs a 6-digit code shown on the computer,

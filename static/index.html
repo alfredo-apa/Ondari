@@ -189,6 +189,8 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 a.btnlike{display:inline-block;text-decoration:none;border-radius:8px;padding:6px 12px;background:var(--accent);color:#fff;font-weight:600}
 .refimgs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.refimg{margin:0;cursor:zoom-in;width:132px;border:1px solid var(--line,#333);border-radius:8px;overflow:hidden;background:var(--bg2,rgba(0,0,0,.15))}
 .refimg img{display:block;width:100%;height:96px;object-fit:cover}.refimg figcaption{font-size:11px;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.8}
+.seatbadge{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;color:#fff;font-size:10px;font-weight:700;margin-right:4px}
+#sharedTop .bar{border-bottom:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -221,6 +223,7 @@ a.btnlike{display:inline-block;text-decoration:none;border-radius:8px;padding:6p
       <button class="small" onclick="deleteSession()">Delete</button>
     </div>
     <div id="banner"></div>
+    <div id="sharedTop" style="display:none"></div>
     <div class="msgs" id="msgs"></div>
     <div class="composer" id="composer" style="display:none">
       <textarea id="input" placeholder="Ask the table… Type @ to call one AI. Paste or drop images and documents. (Ctrl+Enter to send)"></textarea>
@@ -249,6 +252,7 @@ a.btnlike{display:inline-block;text-decoration:none;border-radius:8px;padding:6p
         <button class="primary" id="sendBtn" onclick="send()">Send</button>
       </div>
     </div>
+    <div class="composer" id="sharedFoot" style="display:none"></div>
   </main>
 
   <section class="side" id="side"></section>
@@ -473,6 +477,7 @@ async function init(){
   $("verTag").textContent = state.settings.version || "";
   document.title = "Ondari " + (state.settings.version || "");
   await loadProjects();
+  await loadSharedList();
   if(state.projects[0]) await openProject(state.projects[0].id); else renderAll();
   if(!state.settings.remote){ try{ const c = await api("GET","check"); if(!c["claude-code"].installed || !c["codex"].installed) openSettings(true); }catch(e){} }
   if(!state.settings.remote && state.settings.update_check !== false) setTimeout(updateNotice, 4000);
@@ -494,6 +499,7 @@ async function updateNotice(force){
 }
 async function loadProjects(){ state.projects = await api("GET","projects"); }
 async function openProject(id){
+  state.shared = null;
   state.project = await api("GET","projects/"+id);
   state.sessions = await api("GET",`projects/${id}/sessions`);
   const first = state.sessions[0];
@@ -537,7 +543,7 @@ function applyAiMode(){
   }
   $("input").placeholder = tr(off ? "Write a message… Paste or drop images and documents. (Ctrl+Enter to send)" : "Ask the table… Type @ to call one AI. Paste or drop images and documents. (Ctrl+Enter to send)");
 }
-function renderAll(){ applyAiMode(); renderNav(); renderMain(); renderSide(); $("app").classList.toggle("noproj", !state.project); }
+function renderAll(){ applyAiMode(); renderNav(); renderMain(); if(!state.shared) renderSide(); $("app").classList.toggle("noproj", !state.project); }
 function renderNav(){
   let h = `<div class="sect"><img class="ic sm" src="/icons/projects.png" alt=""> Projects</div>`;
   if(!state.projects.length) h += `<div class="hint" style="padding:6px">No projects yet. Create one, or import a Claude project.</div>`;
@@ -550,9 +556,20 @@ function renderNav(){
       for(const s of state.sessions) h += `<div class="item sub ${state.session&&state.session.id===s.id?"active":""}" onclick="openSession('${s.id}')">${aiChoiceOff(s.ai, state.project) ? `<span title="${tr("No AIs in this table")}">👥</span>` : `<img class="ic sm" src="/icons/chat.png" alt="" style="opacity:.75">`} ${esc(s.title)}${state.running && state.running[s.id] ? ` <span class="spin" title="${tr("working…")}">⏳</span>` : ""}</div>`;
     }
   }
+  const sh = state.sharedList || [];
+  h += `<div class="sect" style="margin-top:14px"><img class="ic sm" src="/icons/team.png" alt=""> ${tr("Shared with me")}</div>`;
+  for(const x of sh){
+    const dot = x.status==="online" ? "🟢" : x.status==="revoked" ? "🔴" : "⚪";
+    h += `<div class="item ${state.shared&&state.shared.id===x.id?"active":""}" onclick="openShared('${x.id}')" title="${esc(x.host||"")}">${dot} <span class="notr">${esc(x.project||"…")}</span>${x.host?` <span class="hint notr">· ${esc(x.host)}</span>`:""}</div>`;
+  }
+  h += `<div class="item sub" onclick="addShared()" style="color:var(--accent)">＋ ${tr("Add an invite link")}</div>`;
   $("nav").innerHTML = h;
 }
 function renderMain(){
+  const shOn = !!state.shared;
+  $("sharedTop").style.display = shOn ? "" : "none"; $("sharedFoot").style.display = shOn ? "" : "none";
+  if(shOn){ $("bar").style.display = "none"; $("composer").style.display = "none"; document.body.classList.remove("navOpen"); return renderShared(); }
+  $("sharedTop").innerHTML = ""; $("sharedFoot").innerHTML = "";
   const hasS = !!state.session;
   $("mTitle").textContent = state.session ? state.session.title : state.project ? state.project.name : "Ondari";
   document.body.classList.remove("navOpen");
@@ -653,6 +670,98 @@ function previewDoc(file, name){
   modal(`<div class="row"><h3 class="grow notr" style="margin:0">${esc(name)}</h3><a class="small" href="${url.replace("?view=1","")}">${tr("Download")}</a><button class="small" onclick="closeModal()">✕</button></div>
     <iframe src="${url}" style="width:100%;height:78vh;border:0;border-radius:8px;margin-top:8px;background:#fff"></iframe>`, {wide:true, stack:true});
 }
+/* ---------- Shared with me: other people's projects, through your own Ondari ---------- */
+async function loadSharedList(){ try{ state.sharedList = (await api("GET","shared")).shared; }catch(e){ state.sharedList = state.sharedList || []; } }
+async function addShared(){
+  modal(`<h2>${tr("Add an invite link")}</h2>
+    <p class="hint">${tr("Someone shared a project or a round table with you? Paste the link they sent. You'll follow it here, in your own Ondari, and write to it if they let you.")}</p>
+    <input id="shLink" placeholder="https://…/g/…" class="notr">
+    <div class="row" style="margin-top:10px"><span class="grow"></span><button onclick="closeModal()">${tr("Cancel")}</button><button class="primary" onclick="addSharedGo(this)">${tr("Add")}</button></div>`);
+  setTimeout(()=>$("shLink")&&$("shLink").focus(), 50);
+}
+async function addSharedGo(btn){
+  btn.disabled = true;
+  try{ const x = await api("POST","shared",{link:$("shLink").value.trim()}); closeModal(); await loadSharedList(); openShared(x.id); }
+  catch(e){ btn.disabled = false; fail(e); }
+}
+function openShared(id){
+  if(state.shared) clearTimeout(state.shared.timer);
+  state.project = null; state.session = null;
+  state.shared = {id, table:"", msgs:[], since:0, total:0, data:null, gen:0};
+  renderAll(); sharedPoll();
+}
+async function sharedPoll(){
+  const sh = state.shared; if(!sh) return;
+  const gen = ++sh.gen; clearTimeout(sh.timer);
+  let d; try{ d = await api("GET",`shared/${sh.id}/state?since=${sh.since}&table=${encodeURIComponent(sh.table)}`); }catch(e){ d = {offline:true, error:e.message, messages:[]}; }
+  if(state.shared !== sh || gen !== sh.gen) return;
+  if(d.offline){
+    sh.msgs = d.messages || []; sh.since = 0; sh.total = 0;   // a saved copy is shown whole
+    if(d.table) sh.table = d.table;
+  } else {
+    if(d.table && d.table !== sh.table){ sh.table = d.table; sh.msgs = []; }
+    if(d.session && d.session.total < sh.total){ sh.msgs = []; sh.since = 0; sh.total = 0; sh.data = d; return sharedPoll(); }
+    if(sh.data && sh.data.offline){ sh.msgs = []; }
+    sh.msgs.push(...(d.messages||[])); if(d.messages && d.messages.length) sh.since = d.messages[d.messages.length-1].ts;
+    sh.total = d.session ? d.session.total : 0;
+  }
+  const was = sh.data; sh.data = d;
+  if(d.entry){ const L = state.sharedList||[]; const i = L.findIndex(x=>x.id===sh.id); if(i>=0 && (L[i].status!==d.entry.status || L[i].project!==d.entry.project)){ L[i] = d.entry; renderNav(); } }
+  const typing = document.activeElement && document.activeElement.id==="shInput";
+  if(!was || (d.messages||[]).length || !!was.offline !== !!d.offline || JSON.stringify(was.guest)!==JSON.stringify(d.guest) || JSON.stringify(was.tables)!==JSON.stringify(d.tables)) renderShared(typing);
+  if(!d.revoked) sh.timer = setTimeout(sharedPoll, d.offline ? 15000 : 3000);
+}
+function sharedPick(id){ const sh = state.shared; sh.table = id; sh.msgs = []; sh.since = 0; sh.total = 0; sh.data = null; $("msgs").innerHTML = `<div class="empty">${tr("Loading…")}</div>`; sharedPoll(); }
+function renderShared(keepFoot){
+  const sh = state.shared, d = sh.data || {}, e = d.entry || (state.sharedList||[]).find(x=>x.id===sh.id) || {};
+  const proj = (d.project && d.project.name) || e.project || "…", host = d.host || e.host || "";
+  $("mTitle").textContent = proj;
+  const when = t => t ? new Date(t*1000).toLocaleString([], {dateStyle:"short", timeStyle:"short"}) : "";
+  let status;
+  if(!sh.data) status = `<span class="hint">${tr("Connecting…")}</span>`;
+  else if(d.revoked) status = `<span class="bad">🔴 ${tr("This invite isn't valid anymore (revoked or expired). Its saved copy was deleted.")}</span> <button class="small" onclick="removeShared('${sh.id}')">${tr("Remove from my list")}</button>`;
+  else if(d.offline) status = `<span style="color:#e0a43a">📡 <b>${tr("No connection")}</b></span> <span class="hint">${tr("to")} ${esc(host||tr("their computer"))}. ${d.copy_at ? tr("Showing the copy saved")+" "+when(d.copy_at)+"." : tr("They haven't allowed keeping a copy, so there's nothing to show until it's back.")} ${tr("Trying again…")}</span>`;
+  else status = `<span>🟢 ${tr("Connected")}</span> <span class="hint">· ${d.guest.role==="participant"?tr("you can participate"):tr("read-only")}${d.guest.expires?" · "+tr("until")+" "+when(d.guest.expires):""}${d.guest.allow_copy?" · "+tr("a copy is kept here"):""}</span>`;
+  const tables = d.tables || [];
+  $("sharedTop").innerHTML = `<div class="bar" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+    <div class="grow" style="min-width:200px"><b class="notr">${esc(proj)}</b> <span class="hint notr">${host?"· "+tr("shared by")+" "+esc(host):""}</span><div style="font-size:13px;margin-top:2px">${status}</div></div>
+    ${tables.length>1?`<select onchange="sharedPick(this.value)" style="width:auto;max-width:280px">${tables.map(t=>`<option value="${esc(t.id)}" ${t.id===d.table?"selected":""}>${esc(t.title)}</option>`).join("")}</select>`:tables.length?`<span class="hint notr">💬 ${esc(tables[0].title)}</span>`:""}
+    <button class="small ghost" onclick="removeShared('${sh.id}')" title="${tr("Remove from my list")}">✕</button></div>`;
+  const atBottom = $("msgs").scrollHeight - $("msgs").scrollTop - $("msgs").clientHeight < 80;
+  $("msgs").innerHTML = sh.msgs.length ? sh.msgs.map(m=>`<div class="msg ${m.kind==="host"?"user":m.kind==="guest"?"guest":""}" style="--c:${esc(m.color||"#888")}">
+      <div class="who notr">${m.kind==="seat"?`<span class="seatbadge" style="background:${esc(m.color||"#888")}">${esc((m.name||"?")[0])}</span>`:""}${esc(m.name)} <span class="meta">${m.kind==="host"?tr("host"):m.kind==="guest"?tr("guest"):""}${m.tag?" · "+esc(tr(m.tag)):""}</span></div>
+      <div class="bubble">${md(m.content)}</div></div>`).join("")
+    : `<div class="empty">${sh.data ? (d.revoked||(!d.copy_at&&d.offline) ? "" : tr("Nothing here yet. New messages appear automatically.")) : tr("Loading…")}</div>`;
+  if(atBottom || !sh.rendered){ $("msgs").scrollTop = $("msgs").scrollHeight; sh.rendered = true; }
+  if(keepFoot && $("shInput")) return;
+  let f = "";
+  const g = d.guest || {}, online = sh.data && !d.offline;
+  if(online && g.role === "participant") f += `<textarea id="shInput" placeholder="${tr("Write to the table… (Ctrl+Enter to send)")}"></textarea>
+    <div class="row" style="margin-top:6px"><span class="hint grow">${esc(host||tr("The host"))} ${tr("decides when the AIs answer.")}</span><button class="primary" onclick="sharedSend(this)">${tr("Send")}</button></div>`;
+  else if(online) f += `<div class="row"><span class="hint grow">${tr("You're viewing this. New messages appear automatically.")}</span><button class="small" ${g.requests&&g.requests.participate?"disabled":""} onclick="sharedAsk('participate')">${g.requests&&g.requests.participate?tr("Waiting for approval…"):tr("Ask to participate")}</button></div>`;
+  const files = d.knowledge || [];
+  if(online && !g.knowledge_ok) f += `<div class="row" style="margin-top:6px"><span class="hint grow">${tr("Project files are private.")}</span><button class="small" ${g.requests&&g.requests.knowledge?"disabled":""} onclick="sharedAsk('knowledge')">${g.requests&&g.requests.knowledge?tr("Waiting for approval…"):tr("Ask to see project files")}</button></div>`;
+  if(files.length) f += `<div class="row wrap" style="margin-top:6px"><span class="hint">${tr("Project files:")}</span>${files.map(n=>`<button class="small notr" onclick="sharedFile('${encodeURIComponent(n)}')">${esc(n)}</button>`).join("")}</div>`;
+  $("sharedFoot").innerHTML = f; $("sharedFoot").style.display = f ? "" : "none";
+}
+async function sharedSend(btn){
+  const t = ($("shInput").value||"").trim(); if(!t) return; btn.disabled = true;
+  try{ await api("POST",`shared/${state.shared.id}/message`,{content:t, table:state.shared.table}); $("shInput").value = ""; sharedPoll(); }catch(e){ fail(e); }
+  btn.disabled = false;
+}
+async function sharedAsk(kind){ try{ await api("POST",`shared/${state.shared.id}/request`,{kind}); toast(tr("Asked. You'll see it here when they approve.")); state.shared.data = null; sharedPoll(); }catch(e){ fail(e); } }
+async function sharedFile(n){
+  try{ const f = await api("GET",`shared/${state.shared.id}/knowledge/${n}`);
+    modal(`<div class="row"><h3 class="grow notr" style="margin:0">${esc(f.name)}</h3>${f.offline?`<span class="hint">${tr("saved copy")}</span>`:""}<button class="small" onclick="closeModal()">✕</button></div><pre class="notr" style="white-space:pre-wrap;max-height:70vh;overflow:auto">${esc(f.content)}</pre>`, {wide:true});
+  }catch(e){ fail(e); }
+}
+async function removeShared(id){
+  if(!confirm(tr("Remove this from Shared with me? Its saved copy on this computer is deleted too. You can add the link again later."))) return;
+  await api("DELETE","shared/"+id).catch(fail);
+  if(state.shared && state.shared.id===id){ clearTimeout(state.shared.timer); state.shared = null; }
+  await loadSharedList(); renderAll();
+}
+document.addEventListener("keydown", e => { if(e.key==="Enter" && (e.ctrlKey||e.metaKey) && document.activeElement && document.activeElement.id==="shInput"){ const b = $("sharedFoot").querySelector("button.primary"); if(b) sharedSend(b); } });
 function msgHTML(m){
   if(m.role==="guest") return `<div class="msg guest"><div class="who"><img class="ic sm" src="/icons/team.png" alt="">${esc(m.name)} <span class="badge">guest</span><span class="tools"><button class="small ghost" onclick="saveToKnowledge('${m.id}')">Save to project</button><button class="small ghost" onclick="delMsg('${m.id}')">✕</button></span></div><div class="bubble">${md(m.content)}${imagesHTML(m)}</div></div>`;
   if(m.role==="user") return `<div class="msg user"><div class="who">You${userRole()?` <span class="meta notr">· ${esc(tr(userRole()))}</span>`:""}<span class="tools"><button class="small ghost" onclick="saveToKnowledge('${m.id}')">Save to project</button><button class="small ghost" onclick="delMsg('${m.id}')">✕</button></span></div><div class="bubble">${m.content?md(m.content):""}${imagesHTML(m)}${docsHTML(m)}</div></div>`;
@@ -727,7 +836,7 @@ function toggleSeat(id){ state.active.has(id) ? state.active.delete(id) : state.
 function modeChanged(){ $("rounds").style.display = $("mode").value==="debate" ? "" : "none"; }
 
 function sideTabs(){
-  return `<div class="row" style="margin:-2px 0 10px;border-bottom:1px solid var(--line);padding-bottom:8px"><b class="grow">${tr("Overview")}</b><button class="small" onclick="openProjectSettings()" title="${tr("Project settings")}"><img class="ic sm" src="/icons/settings.png" alt="">${tr("Project settings")}</button></div>`;
+  return `<div class="row" style="margin:-2px 0 10px;border-bottom:1px solid var(--line);padding-bottom:8px"><b class="grow">${tr("Overview")}</b><button class="small" onclick="openShare('project')" title="${tr("Invite someone to the whole project")}"><img class="ic sm" src="/icons/team.png" alt="">${tr("Share project")}</button><button class="small" onclick="openProjectSettings()" title="${tr("Project settings")}"><img class="ic sm" src="/icons/settings.png" alt="">${tr("Project settings")}</button></div>`;
 }
 async function openFolder(which, i){
   try{ const r = await api("POST",`projects/${state.project.id}/open-folder`,{which, index:i}); if(!r.opened) modal(`<h2>${tr("Folder")}</h2><pre class="notr" style="white-space:pre-wrap">${esc(r.path)}</pre><div class="row"><span class="grow"></span><button onclick="closeModal()">OK</button></div>`); }
@@ -1733,52 +1842,76 @@ async function decide(gid, kind, yes){
   const ev = await api("GET","guest-events").catch(()=>({pending:[]})); renderBanner(ev.pending);
   if($("shareBody")) loadShare();
 }
-function openShare(){
-  modal(`<h2>Share this round table</h2>
-    <p class="hint">Guests open a link in their browser. They start <b>read-only</b>, and you approve if they ask to participate or to see the project files. The AIs only answer a guest when you press <b>Let the table answer</b>, and guests can never trigger file edits.</p>
-    <div id="shareBody"><p class="hint">Loading…</p></div>
-    <div class="row" style="margin-top:12px"><span class="grow"></span><button onclick="closeModal()">Close</button></div>`);
+function openShare(scope){
+  state.shareScope = scope || (state.session ? "table" : "project");
+  modal(`<h2>${tr("Share")}</h2>
+    <p class="hint">${tr("Guests open a link in their browser, or in their own Ondari (Shared with me). They start read-only, and you approve if they ask to participate or to see the project files. The AIs only answer a guest when you press Let the table answer, and guests can never trigger file edits.")}</p>
+    <div id="shareBody"><p class="hint">${tr("Loading…")}</p></div>
+    <div class="row" style="margin-top:12px"><span class="grow"></span><button onclick="closeModal()">${tr("Close")}</button></div>`);
   loadShare();
 }
+const DUR_LABEL = {"1h":"1 hour","1d":"1 day","1w":"1 week","forever":"Permanent"};
+function guestWhen(g){
+  if(!g.expires) return tr("permanent");
+  if(g.expired) return tr("expired");
+  return tr("until")+" "+new Date(g.expires*1000).toLocaleString([], {dateStyle:"short", timeStyle:"short"});
+}
 async function loadShare(){
-  let r; try{ r = await api("GET",`guests?project=${encodeURIComponent(state.project.id)}&session=${encodeURIComponent(state.session.id)}`); }catch(e){ return fail(e); }
+  const sid = state.session ? state.session.id : "";
+  let r; try{ r = await api("GET",`guests?project=${encodeURIComponent(state.project.id)}&session=${encodeURIComponent(sid)}`); }catch(e){ return fail(e); }
   window._addrs = r.addresses; let h = "";
   if(!r.enabled){
-    h = `<div class="setup">Guest access is off. Turning it on opens a guest-only port (${state.settings.guest_port||8766}) that accepts Tailscale and local-network connections only, and only shows what you share.
-      <div style="margin-top:8px"><button class="primary" onclick="setGuests(true)">Turn on guest access</button></div>
-      <div class="hint" style="margin-top:8px">For someone in another city: you both install <b>Tailscale</b> (free), and you share this computer with them from the Tailscale admin page. Details in the README. Windows may ask to allow Ondari through the firewall: allow it.</div></div>`;
+    h = `<div class="setup">${tr("Guest access is off. Turning it on opens a guest-only port that only shows what you share, on the networks you choose in Connections.")}
+      <div style="margin-top:8px"><button class="primary" onclick="setGuests(true)">${tr("Turn on guest access")}</button></div>
+      <div class="hint" style="margin-top:8px">${tr("For someone in another city, the easiest is Connections → Guests → Tailscale Funnel: they just open the link. Windows may ask to allow Ondari through the firewall: allow it.")}</div></div>`;
     $("shareBody").innerHTML = h; return;
   }
   if(r.error) h += `<p class="bad">${esc(r.error)}</p>`;
   h += `<div class="row" style="margin:4px 0 8px"><span class="hint grow">${tr("How guests can connect is set in Connections.")}</span><button class="small local-only" onclick="openConnections()">🔌 ${tr("Connections…")}</button></div>`;
   if(!r.addresses.length) h += `<p class="hint">${tr("No address for guests yet: turn on guest access and open at least one way to connect in Connections.")}</p>`;
-  h += `<label>Invite someone</label><div class="row"><input id="gName" placeholder="Their name"><button class="primary" onclick="invite()">Create link</button></div>`;
-  h += r.guests.length ? r.guests.map(g=>`<div class="gcard"><div class="row"><b class="grow">${esc(g.name)}</b>
-      ${g.revoked?'<span class="badge">revoked</span>':`<span class="badge">${g.role==="participant"?"can participate":"read-only"}</span>`}
-      <span class="hint">${g.last_seen?("seen "+new Date(g.last_seen*1000).toLocaleString()):"not opened yet"}</span></div>
-      ${g.revoked?"":`<div class="row" style="margin-top:6px"><select id="addr_${g.id}" style="width:auto;max-width:260px">${r.addresses.map((a,i)=>`<option value="${i}">${esc(a.kind)}: ${esc(a.url)}</option>`).join("")}</select>
-        <button class="small" onclick="copyLink('${g.id}','${esc(g.path)}')">Copy link</button></div>
-      <div class="row" style="margin-top:6px">
-        <label class="toggle"><input type="checkbox" ${g.role==="participant"?"checked":""} onchange="setGuest('${g.id}',{role:this.checked?'participant':'viewer'})"> Can participate</label>
-        <label class="toggle"><input type="checkbox" ${g.knowledge_ok?"checked":""} onchange="setGuest('${g.id}',{knowledge_ok:this.checked})"> Can see project files</label>
-        <span class="grow"></span><button class="small" onclick="setGuest('${g.id}',{revoked:true})">Revoke</button></div>`}
-      ${g.revoked?`<div class="row" style="margin-top:6px"><span class="grow"></span><button class="small" onclick="delGuest('${g.id}')">Remove</button></div>`:""}</div>`).join("")
-    : `<p class="hint">No guests yet.</p>`;
-  h += `<div class="row" style="margin-top:12px"><span class="grow"></span><button class="small" onclick="setGuests(false)">Turn off guest access</button></div>`;
+  const sc = state.shareScope;
+  h += `<div class="gcard"><b>${tr("Invite someone")}</b>
+    <div class="row" style="margin-top:6px"><input id="gName" placeholder="${tr("Their name")}" class="grow"></div>
+    <div class="row wrap" style="margin-top:8px"><span class="hint">${tr("What they see:")}</span>
+      ${state.session?`<label class="toggle"><input type="radio" name="gScope" value="table" ${sc==="table"?"checked":""} onchange="state.shareScope='table'"> ${tr("This round table")} <span class="hint notr">(${esc(state.session.title)})</span></label>`:""}
+      <label class="toggle"><input type="radio" name="gScope" value="project" ${sc==="project"?"checked":""} onchange="state.shareScope='project'"> ${tr("The whole project")} <span class="hint">(${tr("every table, also new ones")})</span></label></div>
+    <div class="row wrap" style="margin-top:6px"><span class="hint">${tr("For how long:")}</span>
+      <select id="gDur" style="width:auto">${Object.entries(DUR_LABEL).map(([k,l])=>`<option value="${k}" ${k==="1d"?"selected":""}>${tr(l)}</option>`).join("")}</select>
+      <span class="hint">${tr("Temporary links stop working by themselves. Permanent ones last until you revoke them.")}</span></div>
+    <label class="toggle" style="margin-top:6px"><input type="checkbox" id="gCopy"> ${tr("Let them keep a copy in their Ondari app (readable when your computer is off)")}</label>
+    <div class="row" style="margin-top:8px"><span class="grow"></span><button class="primary" onclick="invite()">${tr("Create link")}</button></div></div>`;
+  h += r.guests.length ? r.guests.map(g=>{ const dead = g.revoked || g.expired; return `<div class="gcard"><div class="row wrap"><b class="grow">${esc(g.name)}</b>
+      <span class="badge">${g.scope==="project"?"🗂 "+tr("whole project"):"💬 "+tr("this table")}</span>
+      ${g.revoked?`<span class="badge">${tr("revoked")}</span>`:g.expired?`<span class="badge">${tr("expired")}</span>`:`<span class="badge">${g.role==="participant"?tr("can participate"):tr("read-only")}</span>`}
+      <span class="hint">${guestWhen(g)} · ${g.last_seen?(tr("seen")+" "+new Date(g.last_seen*1000).toLocaleString()):tr("not opened yet")}</span></div>
+      ${dead?"":`<div class="row" style="margin-top:6px"><select id="addr_${g.id}" style="width:auto;max-width:260px">${r.addresses.map((a,i)=>`<option value="${i}">${esc(a.kind)}: ${esc(a.url)}</option>`).join("")}</select>
+        <button class="small" onclick="copyLink('${g.id}','${esc(g.path)}')">${tr("Copy link")}</button></div>
+      <div class="row wrap" style="margin-top:6px">
+        <label class="toggle"><input type="checkbox" ${g.role==="participant"?"checked":""} onchange="setGuest('${g.id}',{role:this.checked?'participant':'viewer'})"> ${tr("Can participate")}</label>
+        <label class="toggle"><input type="checkbox" ${g.knowledge_ok?"checked":""} onchange="setGuest('${g.id}',{knowledge_ok:this.checked})"> ${tr("Can see project files")}</label>
+        <label class="toggle" title="${tr("Their Ondari keeps a copy they can read when your computer is off. Turning this off deletes their copy the next time they connect.")}"><input type="checkbox" ${g.allow_copy?"checked":""} onchange="setGuest('${g.id}',{allow_copy:this.checked})"> ${tr("Can keep a copy")}</label></div>`}
+      <div class="row wrap" style="margin-top:6px"><span class="hint">${dead?tr("Give access again:"):tr("Change how long:")}</span>
+        <select style="width:auto" onchange="if(this.value)setGuest('${g.id}',{duration:this.value, revoked:false})"><option value="">…</option>${Object.entries(DUR_LABEL).map(([k,l])=>`<option value="${k}">${tr(l)}</option>`).join("")}</select>
+        <span class="grow"></span>${dead?`<button class="small" onclick="delGuest('${g.id}')">${tr("Remove")}</button>`:`<button class="small" onclick="setGuest('${g.id}',{revoked:true})">${tr("Revoke")}</button>`}</div></div>`; }).join("")
+    : `<p class="hint">${tr("No guests yet.")}</p>`;
+  h += `<div class="row" style="margin-top:12px"><span class="grow"></span><button class="small" onclick="setGuests(false)">${tr("Turn off guest access")}</button></div>`;
   $("shareBody").innerHTML = h;
 }
 async function setGuests(on){
   state.settings = await api("PUT","settings",{guests_enabled:on}).catch(fail) || state.settings; loadShare();
 }
 async function invite(){
-  const name = $("gName").value.trim(); if(!name) return toast("Write their name first");
-  await api("POST","guests",{project:state.project.id, session:state.session.id, name}).catch(fail); loadShare();
+  const name = $("gName").value.trim(); if(!name) return toast(tr("Write their name first"));
+  const scope = (document.querySelector('input[name=gScope]:checked')||{}).value || state.shareScope || "project";
+  await api("POST","guests",{project:state.project.id, session:state.session?state.session.id:"", scope, name,
+    duration:$("gDur").value, allow_copy:$("gCopy").checked}).catch(fail);
+  loadShare();
 }
 async function setGuest(id, body){ await api("PUT","guests/"+id, body).catch(fail); loadShare(); }
 async function delGuest(id){ await api("DELETE","guests/"+id).catch(fail); loadShare(); }
 function copyLink(id, path){
   const a = (window._addrs||[])[+$("addr_"+id).value]; if(!a) return toast("No address available");
-  navigator.clipboard.writeText(a.url + path); toast("Link copied. Send it privately: anyone with it can view.");
+  navigator.clipboard.writeText(a.url + path); toast(tr("Link copied. Send it privately: anyone with it can view."));
 }
 
 document.addEventListener("keydown", e => { if(e.key==="Enter" && (e.ctrlKey||e.metaKey) && document.activeElement===$("input")) send(); });

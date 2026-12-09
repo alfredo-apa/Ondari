@@ -7,7 +7,7 @@ Gratis para uso no comercial · App de escritorio pensada para Windows · Españ
 
 <p align="center"><a href="README.md">Read in English</a></p>
 
-> **Versión preliminar (0.15).** Ondari está en pruebas públicas. Funciona y se usa a diario, pero puede tener
+> **Versión preliminar (0.16).** Ondari está en pruebas públicas. Funciona y se usa a diario, pero puede tener
 > detalles por pulir y cambios antes de la 1.0. Por favor [reporta los problemas](CONTRIBUTING.md#reporting-a-problem).
 >
 > Ondari se llamaba **Round Table** antes de la 0.14. Al actualizar, tus proyectos se mueven solos.
@@ -59,8 +59,10 @@ empresa, **Claude Code** y **Codex**, con la sesión de tus propias cuentas de C
 **Desde cualquier lugar**
 - **Tu teléfono**: usa Ondari desde Android o iPhone mientras tu computadora trabaja en casa, instalado desde el
   navegador como una app, con notificaciones. Ver [Teléfono](docs/phone.md).
-- **Invitados**: comparte una mesa con un enlace privado. Los invitados empiezan en **solo lectura**; tú apruebas si
-  pueden participar o ver los archivos, y las IA solo les responden cuando tú lo indicas. Ver [Invitados](docs/guests.md).
+- **Invitados**: comparte una mesa o todo un proyecto con un enlace privado, por una hora, un día, una semana o de
+  forma permanente. Los invitados empiezan en **solo lectura**; tú apruebas si pueden participar o ver los archivos,
+  y las IA solo les responden cuando tú lo indicas. Quien tenga Ondari lo sigue en **Compartido conmigo**, con una
+  copia para leer sin conexión si lo permites. Ver [Invitados](docs/guests.md).
 - **Conexiones**: abres cada forma de entrar a mano (Tailscale, misma Wi-Fi, otras redes privadas, o una dirección
   pública con Cloudflare, ngrok o una que configures tú, como Tailscale Funnel), por separado para tus dispositivos
   y para invitados, con cierre automático opcional.

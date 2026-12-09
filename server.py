@@ -6,7 +6,7 @@ Ollama model) work on your projects together.
 No third-party packages needed: Python 3.9+ standard library only.
 Run:  python server.py      then open http://127.0.0.1:8765
 """
-__version__ = "0.15.0"
+__version__ = "0.16.0"
 
 import fnmatch
 import json
@@ -1835,6 +1835,8 @@ def api(method, parts, query, body):
     if parts == ["import", "roundtable"] and method == "POST":
         r = import_roundtable(body["path"], include_settings=bool(body.get("include_settings")))
         return 200, r
+    if parts[:1] == ["shared"]:
+        return shared_api(method, parts[1:], query, body)
     if parts == ["update"] and method == "GET":
         if not load_settings().get("update_check", True) and not query.get("force"):
             return 200, {"current": __version__, "newer": False, "off": True}
@@ -3160,6 +3162,42 @@ def update_guest(gid, fn):
     raise KeyError("guest not found")
 
 
+GUEST_DURATIONS = {"1h": 3600, "1d": 86400, "1w": 7 * 86400, "forever": 0}
+
+
+def guest_live(g):
+    """A guest link works while it isn't revoked and, for a temporary invite, hasn't run out."""
+    return not g.get("revoked") and not (g.get("expires") and time.time() > g["expires"])
+
+
+def guest_tables(g):
+    """The round tables this guest can see: one table, or every table of the project."""
+    if g.get("sid"):
+        try:
+            x = load_session(g["pid"], g["sid"])
+            return [{"id": x["id"], "title": x["title"], "updated": x.get("updated", 0)}]
+        except Exception:
+            return []
+    out = []
+    sdir = project_dir(g["pid"]) / "sessions"
+    if sdir.exists():
+        for f in sdir.glob("*.json"):
+            x = read_json(f)
+            if x:
+                out.append({"id": x["id"], "title": x["title"], "updated": x.get("updated", 0)})
+    out.sort(key=lambda x: -x["updated"])
+    return out
+
+
+def guest_table(g, wanted=""):
+    """Which table a guest request is about: theirs, or (whole-project invites) the one they picked."""
+    tables = guest_tables(g)
+    ids = [t["id"] for t in tables]
+    if g.get("sid"):
+        return g["sid"] if g["sid"] in ids else ""
+    return wanted if wanted in ids else (ids[0] if ids else "")
+
+
 def guest_addresses(port):
     """Ways a guest can reach this PC right now (what's open in Settings → Connections), best first."""
     names = {"public": "Public address", "tailscale": "Tailscale", "lan": "Same network"}
@@ -3169,8 +3207,189 @@ def guest_addresses(port):
 def guest_public(g, port=None):
     out = {k: g[k] for k in ("id", "name", "pid", "sid", "role", "knowledge_ok", "requests", "revoked", "created")}
     out["last_seen"] = g.get("last_seen", 0)
+    out["scope"] = "table" if g.get("sid") else "project"
+    out["expires"] = g.get("expires", 0)
+    out["expired"] = bool(g.get("expires") and time.time() > g["expires"])
+    out["allow_copy"] = bool(g.get("allow_copy"))
     out["path"] = f"/g/{g['token']}"
     return out
+
+
+# ---------------------------------------------------------------- shared with me (you as a guest, in your own Ondari)
+SHARED_FILE = DATA / "shared.json"
+SHARED_DIR = DATA / "shared"
+
+
+def load_shared():
+    return read_json(SHARED_FILE, []) or []
+
+
+def save_shared(xs):
+    write_json(SHARED_FILE, xs)
+
+
+def parse_invite(link):
+    """'https://host:8443/g/<token>' → (base URL, token). Only http(s) invite links."""
+    u = urlparse(str(link or "").strip())
+    parts = [x for x in u.path.split("/") if x]
+    if u.scheme not in ("http", "https") or not u.hostname or len(parts) != 2 or parts[0] != "g" \
+            or not re.fullmatch(r"[A-Za-z0-9_\-]{16,100}", parts[1]):
+        raise ValueError("That doesn't look like an Ondari invite link (it ends in /g/ and a long code).")
+    return f"{u.scheme}://{u.netloc}", parts[1]
+
+
+class Offline(Exception):
+    pass
+
+
+def remote_gapi(entry, method, path, body=None, timeout=8):
+    """Talk to the host's guest server, as the guest. Offline = their computer can't be reached right now."""
+    url = f"{entry['base']}/gapi/{entry['token']}/{path}"
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method,
+                                 headers={"content-type": "application/json", "user-agent": "Ondari/" + __version__})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, json.loads(r.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as e:
+        try:
+            j = json.loads(e.read().decode("utf-8") or "{}")
+        except Exception:
+            j = {}
+        if e.code in (502, 503, 504) and not j:
+            raise Offline("their Ondari isn't running")
+        return e.code, j if isinstance(j, dict) else {"error": str(j)}
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise Offline(str(getattr(e, "reason", e))[:200])
+
+
+def shared_copy_path(xid):
+    return SHARED_DIR / f"{safe_name(xid)}.json"
+
+
+def shared_public(x):
+    out = {k: x.get(k) for k in ("id", "project", "host", "name", "role", "scope", "added", "last_ok", "status",
+                                 "allow_copy", "expires", "error")}
+    out["has_copy"] = shared_copy_path(x["id"]).is_file()
+    out["copy_at"] = (read_json(shared_copy_path(x["id"])) or {}).get("at", 0) if out["has_copy"] else 0
+    return out
+
+
+def _shared_update(xid, **kw):
+    with LOCK:
+        xs = load_shared()
+        for x in xs:
+            if x["id"] == xid:
+                x.update(kw)
+        save_shared(xs)
+
+
+def _shared_forget_copy(xid):
+    try:
+        shared_copy_path(xid).unlink()
+    except OSError:
+        pass
+
+
+def shared_api(method, rest, query, body):
+    if rest == [] and method == "GET":
+        return 200, {"shared": [shared_public(x) for x in load_shared()]}
+    if rest == [] and method == "POST":
+        base, tok = parse_invite(body.get("link"))
+        entry = {"id": new_id()[:12], "base": base, "token": tok}
+        try:
+            code, st = remote_gapi(entry, "GET", "state?since=0")
+        except Offline as e:
+            return 502, {"error": f"Couldn't reach that computer right now ({e}). Check the link, and that their Ondari is open."}
+        if code != 200:
+            return 400, {"error": st.get("error") or "That link didn't work."}
+        with LOCK:
+            xs = load_shared()
+            old = next((x for x in xs if x["base"] == base and x["token"] == tok), None)
+            if old:
+                return 200, shared_public(old)
+            entry.update(project=st["project"]["name"], host=st.get("host", ""), name=st["guest"]["name"],
+                         role=st["guest"]["role"], scope=st["guest"].get("scope", "table"),
+                         allow_copy=bool(st["guest"].get("allow_copy")), expires=st["guest"].get("expires", 0),
+                         added=time.time(), last_ok=time.time(), status="online", error="")
+            xs.append(entry)
+            save_shared(xs)
+        return 200, shared_public(entry)
+    if not rest:
+        return 404, {"error": "not found"}
+    x = next((x for x in load_shared() if x["id"] == rest[0]), None)
+    if not x:
+        return 404, {"error": "This shared project isn't in your list anymore."}
+    if rest[1:] == [] and method == "DELETE":
+        with LOCK:
+            save_shared([y for y in load_shared() if y["id"] != x["id"]])
+        _shared_forget_copy(x["id"])
+        return 200, {"ok": True}
+    if rest[1:] == ["state"] and method == "GET":
+        table, since = query.get("table", [""])[0], query.get("since", ["0"])[0]
+        try:
+            code, st = remote_gapi(x, "GET", f"state?since={urllib.parse.quote(since)}&table={urllib.parse.quote(table)}")
+        except Offline as e:
+            _shared_update(x["id"], status="offline", error=str(e))
+            return 200, shared_offline_state(x, table, str(e))
+        if code == 403:
+            # Revoked or expired: the host took it back, so the saved copy goes too.
+            _shared_forget_copy(x["id"])
+            _shared_update(x["id"], status="revoked", error=st.get("error", ""))
+            return 200, {"offline": True, "revoked": True, "error": st.get("error", ""), "entry": shared_public(dict(x, status="revoked"))}
+        if code != 200:
+            return code, st
+        g = st["guest"]
+        _shared_update(x["id"], status="online", error="", last_ok=time.time(), role=g["role"], project=st["project"]["name"],
+                       host=st.get("host", ""), allow_copy=bool(g.get("allow_copy")), expires=g.get("expires", 0),
+                       scope=g.get("scope", "table"))
+        if g.get("allow_copy"):
+            cp = read_json(shared_copy_path(x["id"])) or {}
+            if time.time() - cp.get("at", 0) > 60 or st["messages"]:
+                try:
+                    c2, snap = remote_gapi(x, "GET", "snapshot", timeout=20)
+                    if c2 == 200:
+                        SHARED_DIR.mkdir(parents=True, exist_ok=True)
+                        write_json(shared_copy_path(x["id"]), snap)
+                except Offline:
+                    pass
+        else:
+            _shared_forget_copy(x["id"])   # the host stopped allowing a copy
+        st["entry"] = shared_public(next((y for y in load_shared() if y["id"] == x["id"]), x))
+        st["offline"] = False
+        return 200, st
+    if rest[1:] in (["message"], ["request"]) and method == "POST":
+        try:
+            code, j = remote_gapi(x, "POST", rest[1], body)
+        except Offline:
+            return 502, {"error": "No connection to their computer right now. Try again when it's back."}
+        return code, j
+    if len(rest) == 3 and rest[1] == "knowledge" and method == "GET":
+        name = safe_name(unquote(rest[2]))
+        try:
+            return remote_gapi(x, "GET", "knowledge/" + urllib.parse.quote(name))
+        except Offline:
+            files = (read_json(shared_copy_path(x["id"])) or {}).get("files") or {}
+            if name in files:
+                return 200, {"name": name, "content": files[name], "offline": True}
+            return 502, {"error": "No connection, and there's no saved copy of this file."}
+    return 404, {"error": "not found"}
+
+
+def shared_offline_state(x, table, why):
+    """What to show while their computer can't be reached: the saved copy if the host allows one, else nothing."""
+    entry = shared_public(dict(x, status="offline", error=why))
+    cp = read_json(shared_copy_path(x["id"])) if x.get("allow_copy") else None
+    if not cp:
+        return {"offline": True, "error": why, "entry": entry, "messages": [], "tables": [], "table": "",
+                "project": {"name": x.get("project", "")}, "guest": {"role": x.get("role", "viewer")}, "host": x.get("host", "")}
+    tables = cp.get("tables") or []
+    t = next((t for t in tables if t["id"] == table), tables[0] if tables else None)
+    return {"offline": True, "error": why, "entry": entry, "copy_at": cp.get("at", 0), "project": cp.get("project", {}),
+            "guest": dict(cp.get("guest", {}), role=cp.get("guest", {}).get("role", "viewer")), "host": cp.get("host", ""),
+            "tables": [{k: v for k, v in tt.items() if k != "messages"} for tt in tables], "table": t["id"] if t else "",
+            "session": {"id": t["id"] if t else "", "title": t["title"] if t else "", "total": len(t["messages"]) if t else 0},
+            "messages": t["messages"] if t else [], "knowledge": sorted((cp.get("files") or {}).keys())}
 
 
 def host_guest_api(method, parts, query, body, s):
@@ -3178,12 +3397,13 @@ def host_guest_api(method, parts, query, body, s):
     if parts == ["guest-events"] and method == "GET":
         pend = []
         for g in load_guests():
-            if g["revoked"]:
+            if not guest_live(g):
                 continue
             for kind, on in g["requests"].items():
                 if on:
                     try:
-                        title = load_session(g["pid"], g["sid"])["title"]
+                        title = load_session(g["pid"], g["sid"])["title"] if g.get("sid") else \
+                            "🗂 " + load_project(g["pid"])["name"]
                     except Exception:
                         title = ""
                     pend.append({"guest": g["id"], "name": g["name"], "kind": kind, "pid": g["pid"],
@@ -3192,15 +3412,20 @@ def host_guest_api(method, parts, query, body, s):
                      "pending": pend}
     if parts == ["guests"] and method == "GET":
         pid, sid = query.get("project", [""])[0], query.get("session", [""])[0]
-        gs = [guest_public(g) for g in load_guests() if g["pid"] == pid and (not sid or g["sid"] == sid)]
+        gs = [guest_public(g) for g in load_guests() if g["pid"] == pid and (not sid or g["sid"] in (sid, ""))]
         return 200, {"guests": gs, "addresses": guest_addresses(port) if s.get("guests_enabled") else [],
                      "enabled": s.get("guests_enabled", False), "running": bool(GUEST_SERVER["srv"]),
                      "error": GUEST_SERVER.get("error", "")}
     if parts == ["guests"] and method == "POST":
-        load_session(body["project"], body["session"])  # must exist
+        whole = body.get("scope") == "project"
+        load_project(body["project"])  # must exist
+        if not whole:
+            load_session(body["project"], body["session"])  # must exist
+        dur = GUEST_DURATIONS.get(body.get("duration", "1d"), 86400)
         g = {"id": new_id(), "token": secrets.token_urlsafe(24), "name": (body.get("name") or "Guest").strip()[:40],
-             "pid": body["project"], "sid": body["session"], "role": "viewer", "knowledge_ok": False,
-             "requests": {"participate": False, "knowledge": False}, "revoked": False, "created": time.time()}
+             "pid": body["project"], "sid": "" if whole else body["session"], "role": "viewer", "knowledge_ok": False,
+             "requests": {"participate": False, "knowledge": False}, "revoked": False, "created": time.time(),
+             "expires": time.time() + dur if dur else 0, "allow_copy": bool(body.get("allow_copy"))}
         with LOCK:
             gs = load_guests()
             gs.append(g)
@@ -3220,6 +3445,11 @@ def host_guest_api(method, parts, query, body, s):
                     g["requests"][body["deny"]] = False
                 if "revoked" in body:
                     g["revoked"] = bool(body["revoked"])
+                if "allow_copy" in body:
+                    g["allow_copy"] = bool(body["allow_copy"])
+                if body.get("duration") in GUEST_DURATIONS:
+                    d = GUEST_DURATIONS[body["duration"]]
+                    g["expires"] = time.time() + d if d else 0
             return 200, guest_public(update_guest(gid, apply))
         if method == "DELETE":
             with LOCK:
@@ -3231,11 +3461,19 @@ def host_guest_api(method, parts, query, body, s):
     return 404, {"error": "not found"}
 
 
-def guest_state(g, since):
+def guest_state(g, since, table=""):
     s = load_settings()
     seats = {x["id"]: x for x in s["seats"]}
     p = load_project(g["pid"])
-    sess = load_session(g["pid"], g["sid"])
+    sid = guest_table(g, table)
+    if not sid:
+        return {"guest": {"name": g["name"], "role": g["role"], "knowledge_ok": g["knowledge_ok"], "requests": g["requests"],
+                          "scope": "table" if g.get("sid") else "project", "expires": g.get("expires", 0),
+                          "allow_copy": bool(g.get("allow_copy"))},
+                "project": {"name": p["name"], "description": p.get("description", ""), "summary": p.get("summary", "")},
+                "session": {"id": "", "title": p["name"], "total": 0}, "messages": [], "tables": [], "table": "",
+                "host": s.get("display_name") or "Host"}
+    sess = load_session(g["pid"], sid)
     msgs = []
     for m in sess["messages"]:
         if m.get("ts", 0) <= since:
@@ -3253,10 +3491,12 @@ def guest_state(g, since):
                                            for q in m["questions"])
         msgs.append({"id": m["id"], "kind": kind, "name": who, "provider": prov, "content": content,
                      "ts": m.get("ts", 0), "tag": m.get("tag", ""), "color": seats.get(m.get("seat_id"), {}).get("color", "")})
-    out = {"guest": {"name": g["name"], "role": g["role"], "knowledge_ok": g["knowledge_ok"], "requests": g["requests"]},
+    out = {"guest": {"name": g["name"], "role": g["role"], "knowledge_ok": g["knowledge_ok"], "requests": g["requests"],
+                     "scope": "table" if g.get("sid") else "project", "expires": g.get("expires", 0),
+                     "allow_copy": bool(g.get("allow_copy"))},
            "project": {"name": p["name"], "description": p.get("description", ""), "summary": p.get("summary", "")},
-           "session": {"title": sess["title"], "total": len(sess["messages"])}, "messages": msgs,
-           "host": s.get("display_name") or "Host"}
+           "session": {"id": sid, "title": sess["title"], "total": len(sess["messages"])}, "messages": msgs,
+           "tables": guest_tables(g), "table": sid, "host": s.get("display_name") or "Host"}
     if g["knowledge_ok"]:
         out["knowledge"] = [k["name"] for k in list_knowledge(g["pid"]) if k["enabled"]]
     return out
@@ -3266,10 +3506,27 @@ def guest_api(method, tok, rest, query, body):
     g = guest_by_token(tok)
     if not g or g["revoked"]:
         return 403, {"error": "This invite link isn't valid anymore. Ask the host for a new one."}
+    if not guest_live(g):
+        return 403, {"error": "This invite link has expired. Ask the host for a new one."}
     if time.time() - g.get("last_seen", 0) > 30:
         update_guest(g["id"], lambda x: x.__setitem__("last_seen", time.time()))
     if rest == ["state"] and method == "GET":
-        return 200, guest_state(g, float(query.get("since", ["0"])[0] or 0))
+        return 200, guest_state(g, float(query.get("since", ["0"])[0] or 0), query.get("table", [""])[0])
+    if rest == ["snapshot"] and method == "GET":
+        # Everything this guest can see, for their own Ondari to keep a copy. Only when the host allows it.
+        if not g.get("allow_copy"):
+            return 403, {"error": "The host hasn't allowed keeping a copy."}
+        out = guest_state(g, 0, "")
+        out["tables"] = []
+        for t in guest_tables(g):
+            st = guest_state(g, 0, t["id"])
+            out["tables"].append(dict(t, messages=st["messages"]))
+        if g["knowledge_ok"]:
+            kdir = project_dir(g["pid"]) / "knowledge"
+            out["files"] = {k["name"]: (kdir / k["name"]).read_text(encoding="utf-8", errors="replace")[:400_000]
+                            for k in list_knowledge(g["pid"]) if k["enabled"]}
+        out["at"] = time.time()
+        return 200, out
     if rest == ["request"] and method == "POST":
         kind = body.get("kind")
         if kind not in ("participate", "knowledge"):
@@ -3287,12 +3544,15 @@ def guest_api(method, tok, rest, query, body):
         if time.time() - g.get("last_post", 0) < 3:
             return 429, {"error": "One moment, you're sending too fast."}
         update_guest(g["id"], lambda x: x.__setitem__("last_post", time.time()))
+        sid = guest_table(g, str(body.get("table") or ""))
+        if not sid:
+            return 400, {"error": "Choose a round table first."}
         msg = {"id": new_id(), "role": "guest", "guest_id": g["id"], "name": g["name"], "content": text, "ts": time.time()}
         with LOCK:
-            sess = load_session(g["pid"], g["sid"])
+            sess = load_session(g["pid"], sid)
             sess["messages"].append(msg)
             sess["updated"] = time.time()
-            write_json(session_path(g["pid"], g["sid"]), sess)
+            write_json(session_path(g["pid"], sid), sess)
         return 200, {"ok": True}
     if len(rest) == 2 and rest[0] == "knowledge" and method == "GET":
         if not g["knowledge_ok"]:

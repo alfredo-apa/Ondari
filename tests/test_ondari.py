@@ -338,6 +338,115 @@ class GuestsSecurity(unittest.TestCase):
         self.assertFalse(fm.calls[0]["work"]["edit"])
 
 
+class GuestScopesAndSharedWithMe(unittest.TestCase):
+    """Project-wide and temporary invites, and following one from your own Ondari (with or without a saved copy)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.server, cls.port = serve(srv.GuestHandler)
+        with srv.LOCK:
+            s = srv.load_settings()
+            s["guests_enabled"] = True
+            srv.write_json(srv.SETTINGS_FILE, s)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+
+    def invite(self, **kw):
+        body = {"project": self.pid, "session": self.sid, "name": "Ana", **kw}
+        code, g = api("POST", "guests", body)
+        self.assertEqual(code, 200, g)
+        return g, next(x["token"] for x in srv.load_guests() if x["id"] == g["id"])
+
+    def setUp(self):
+        self.pid, self.sid = new_project("Shared")
+        add_message(self.pid, self.sid, "user", "First table")
+        self.sid2 = api("POST", f"projects/{self.pid}/sessions")[1]["id"]
+        add_message(self.pid, self.sid2, "user", "Second table")
+
+    def test_table_invite_sees_one_table_project_invite_sees_all(self):
+        _, tok = self.invite(scope="table")
+        st = req(self.port, "GET", f"/gapi/{tok}/state?table={self.sid2}")[1]
+        self.assertEqual(st["table"], self.sid, "a table invite can't switch to another table")
+        self.assertEqual(len(st["tables"]), 1)
+        _, tok = self.invite(scope="project")
+        st = req(self.port, "GET", f"/gapi/{tok}/state?table={self.sid2}")[1]
+        self.assertEqual(st["table"], self.sid2)
+        self.assertEqual({t["id"] for t in st["tables"]}, {self.sid, self.sid2})
+        self.assertEqual(st["messages"][0]["content"], "Second table")
+        self.assertEqual(req(self.port, "GET", f"/gapi/{tok}/state?table=not-a-table")[0], 200)
+
+    def test_project_guest_posts_to_the_table_they_picked(self):
+        g, tok = self.invite(scope="project")
+        api("PUT", f"guests/{g['id']}", {"role": "participant"})
+        self.assertEqual(req(self.port, "POST", f"/gapi/{tok}/message", {"content": "hola", "table": self.sid2})[0], 200)
+        self.assertEqual(srv.load_session(self.pid, self.sid2)["messages"][-1]["content"], "hola")
+
+    def test_temporary_invites_expire_and_can_be_renewed(self):
+        g, tok = self.invite(duration="1h")
+        self.assertGreater(g["expires"], time.time())
+        srv.update_guest(g["id"], lambda x: x.__setitem__("expires", time.time() - 1))
+        code, j, _ = req(self.port, "GET", f"/gapi/{tok}/state")
+        self.assertEqual(code, 403)
+        self.assertIn("expired", j["error"])
+        api("PUT", f"guests/{g['id']}", {"duration": "forever"})
+        self.assertEqual(req(self.port, "GET", f"/gapi/{tok}/state")[0], 200)
+        self.assertEqual(srv.guest_public(next(x for x in srv.load_guests() if x["id"] == g["id"]))["expires"], 0)
+
+    def test_snapshot_only_when_allowed(self):
+        g, tok = self.invite(scope="project")
+        self.assertEqual(req(self.port, "GET", f"/gapi/{tok}/snapshot")[0], 403)
+        api("PUT", f"guests/{g['id']}", {"allow_copy": True})
+        code, snap, _ = req(self.port, "GET", f"/gapi/{tok}/snapshot")
+        self.assertEqual(code, 200)
+        self.assertEqual(len(snap["tables"]), 2)
+        self.assertNotIn("files", snap, "project files only when the host shares them")
+
+    def test_follow_from_your_own_ondari_offline_copy_and_revoke(self):
+        g, tok = self.invite(scope="project", allow_copy=True)
+        with self.assertRaises(ValueError):
+            srv.parse_invite("https://example.com/nothing")
+        code, x = api("POST", "shared", {"link": f"http://127.0.0.1:{self.port}/g/{tok}"})
+        self.assertEqual(code, 200, x)
+        self.assertEqual(x["project"], "Shared")
+        code, st = api("GET", f"shared/{x['id']}/state", query={"table": [self.sid2], "since": ["0"]})
+        self.assertFalse(st["offline"])
+        self.assertEqual(st["messages"][0]["content"], "Second table")
+        self.assertTrue(srv.shared_copy_path(x["id"]).is_file(), "a copy is kept when the host allows it")
+        # Their computer goes away: the saved copy is shown, marked offline.
+        with Patch(srv, "remote_gapi", lambda *a, **k: (_ for _ in ()).throw(srv.Offline("timed out"))):
+            code, st = api("GET", f"shared/{x['id']}/state", query={"table": [self.sid2]})
+        self.assertTrue(st["offline"])
+        self.assertTrue(st["copy_at"])
+        self.assertEqual(st["messages"][0]["content"], "Second table")
+        mine = next(e for e in api("GET", "shared")[1]["shared"] if e["id"] == x["id"])
+        self.assertEqual(mine["status"], "offline")
+        # The host takes the copy permission back: the copy is deleted on the next connection.
+        api("PUT", f"guests/{g['id']}", {"allow_copy": False})
+        api("GET", f"shared/{x['id']}/state")
+        self.assertFalse(srv.shared_copy_path(x["id"]).is_file())
+        with Patch(srv, "remote_gapi", lambda *a, **k: (_ for _ in ()).throw(srv.Offline("down"))):
+            st = api("GET", f"shared/{x['id']}/state")[1]
+        self.assertTrue(st["offline"])
+        self.assertEqual(st["messages"], [], "no copy allowed: nothing to show while offline")
+        # Revoked: shown as such, and the copy is gone.
+        api("PUT", f"guests/{g['id']}", {"allow_copy": True})
+        api("GET", f"shared/{x['id']}/state")
+        api("PUT", f"guests/{g['id']}", {"revoked": True})
+        st = api("GET", f"shared/{x['id']}/state")[1]
+        self.assertTrue(st["revoked"])
+        self.assertFalse(srv.shared_copy_path(x["id"]).is_file())
+        self.assertEqual(api("DELETE", f"shared/{x['id']}")[0], 200)
+
+    def test_participant_writes_from_their_own_ondari(self):
+        g, tok = self.invite(scope="table")
+        api("PUT", f"guests/{g['id']}", {"role": "participant"})
+        x = api("POST", "shared", {"link": f"http://127.0.0.1:{self.port}/g/{tok}"})[1]
+        self.assertEqual(api("POST", f"shared/{x['id']}/message", {"content": "from my app", "table": self.sid})[0], 200)
+        self.assertEqual(srv.load_session(self.pid, self.sid)["messages"][-1]["content"], "from my app")
+
+
 class HostServerSecurity(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
