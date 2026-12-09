@@ -12,7 +12,9 @@ Checklist for publishing a version (for example 1.0.0).
 4. **Screenshots**: refresh `docs/images/` if the interface changed (use demo data, no personal paths).
 5. **Tests**: `python -m unittest discover -s tests -v` must pass (GitHub also runs them on every push, on Windows
    and Linux: see the *Tests* workflow).
-6. **Commit and tag**: `git commit -am "Release x.y.z"`, `git tag vx.y.z`, `git push origin main vx.y.z`.
+6. **Commit and push** to `main`. Then on GitHub: **Releases → Draft a new release → Choose a tag → type `vx.y.z` →
+   Create new tag on publish**, title `Ondari x.y.z`, leave the notes empty (they're filled from the changelog), and
+   **Publish**. (Pushing a tag `vx.y.z` from git does the same.)
 7. **GitHub builds the release by itself** (*Release* workflow): it runs the tests on Windows, builds `Ondari.exe`,
    checks that it starts, and publishes the release with the changelog section, `Ondari.exe` and the source zip.
    Versions below 1.0 are marked as pre-releases. Check the run in the **Actions** tab, then download the .exe from
