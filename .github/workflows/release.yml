@@ -1,0 +1,89 @@
+name: Release
+
+# Push a tag like v0.15.0 to build Ondari.exe on Windows, test it, and publish a GitHub release with it.
+# "Run workflow" by hand builds the .exe without publishing (download it from the run's Artifacts).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: python -m pip install -r requirements.txt pyinstaller
+
+      - name: Run the tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Check the version matches the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path server.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "server.py says $v but the tag is ${{ github.ref_name }}" }
+          "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Build Ondari.exe
+        run: pyinstaller --noconfirm --onefile --windowed --name Ondari --icon app.ico --add-data "static;static" --add-data "app.ico;." server.py
+
+      - name: Smoke test the .exe
+        shell: pwsh
+        run: |
+          $env:ONDARI_DATA = "$env:RUNNER_TEMP\ondari-data"
+          $env:ONDARI_MOCK = "1"
+          $p = Start-Process -FilePath dist\Ondari.exe -ArgumentList "--browser","--no-takeover" -PassThru
+          $ok = $false
+          foreach ($i in 1..30) {
+            Start-Sleep -Seconds 2
+            try {
+              $r = Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:8765/api/settings -TimeoutSec 5
+              if ($r.Content -match '"version"') { $ok = $true; break }
+            } catch {}
+          }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          if (-not $ok) { Get-Content "$env:ONDARI_DATA\ondari.log" -ErrorAction SilentlyContinue; throw "Ondari.exe didn't start" }
+          "Ondari.exe started and answered."
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $v = if ($env:VERSION) { $env:VERSION } else { "dev" }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item dist\Ondari.exe out\Ondari.exe
+          git archive --format=zip --prefix=Ondari/ -o "out\Ondari-$v-source.zip" HEAD
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ondari
+          path: out/*
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = $env:VERSION
+          $lines = Get-Content CHANGELOG.md
+          $start = ($lines | Select-String -Pattern "^## \[$([regex]::Escape($v))\]").LineNumber
+          $notes = @()
+          if ($start) {
+            foreach ($l in $lines[$start..($lines.Count-1)]) { if ($l -match '^## \[') { break }; $notes += $l }
+          }
+          $notes += ""
+          $notes += "**Download:** ``Ondari.exe`` (Windows, no Python needed). Windows may warn that it's from an unknown publisher: choose **More info → Run anyway**."
+          $notes += ""
+          $notes += "Built with Claude Opus 5.5 by Anthropic. Free for noncommercial use (PolyForm Noncommercial 1.0.0)."
+          $notes -join "`n" | Out-File -Encoding utf8 notes.md
+          $pre = if ($v -match '^0\.' -or $v -match '-') { "--prerelease" } else { "" }
+          gh release create "v$v" out/Ondari.exe "out/Ondari-$v-source.zip" --title "Ondari $v" --notes-file notes.md $pre

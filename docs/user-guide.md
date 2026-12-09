@@ -39,6 +39,8 @@ If a seat later says it isn't signed in, run `claude` or `codex login` once in a
   your own words. See [You on the team](#you-on-the-team-decisions-and-tasks).
 - **Who goes first**: see [Who goes first](#who-goes-first).
 - **Quick answers**: simple questions get a short answer from one AI (on by default).
+- **Updates**: Ondari checks GitHub twice a day and tells you when a new version is out (nothing about you is sent).
+  Turn it off, or press **Check now**, in Settings.
 - **Your name** (guests see it), where new project folders go, limits, API keys and a GitHub token are under
   **Optional**. **🔌 Connections** and **📱 Phone** are covered in [Phone, guests and connections](#phone-guests-and-connections).
 - The buttons under the title cycle **◐ Auto / Light / Dark** and **🌐 Auto / English / Español**. Auto follows your
@@ -189,6 +191,9 @@ In Project settings → Code:
   text**. Claude Code can also open the original, including scanned PDFs without text.
 - Each image or document gets a card: **Add to the project folder** (choose the folder and name), **Add to
   knowledge** (documents), or **Only in this conversation**.
+- **PDFs** have a **👁 Preview** button that opens them inside Ondari (on the phone they open in the phone's viewer).
+- When an AI **mentions an image** from your project by its path (for example `docs/mockup.png`), a thumbnail
+  appears under its reply; click it to see it full size. Only images inside the project's folders are shown.
 - **🎨** asks an AI to create an image from your text. It's made in Ondari's own folder, never in your code.
   Codex makes real pictures if your version has image generation; otherwise you get an SVG or a PNG drawn with code.
 

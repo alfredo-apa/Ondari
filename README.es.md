@@ -7,7 +7,7 @@ Gratis para uso no comercial · App de escritorio pensada para Windows · Españ
 
 <p align="center"><a href="README.md">Read in English</a></p>
 
-> **Versión preliminar (0.14).** Ondari está en pruebas públicas. Funciona y se usa a diario, pero puede tener
+> **Versión preliminar (0.15).** Ondari está en pruebas públicas. Funciona y se usa a diario, pero puede tener
 > detalles por pulir y cambios antes de la 1.0. Por favor [reporta los problemas](CONTRIBUTING.md#reporting-a-problem).
 >
 > Ondari se llamaba **Round Table** antes de la 0.14. Al actualizar, tus proyectos se mueven solos.
@@ -92,8 +92,7 @@ normal; las respuestas rápidas y apagar un asiento ayudan con las preguntas cot
 
 ## Instalación (Windows)
 
-1. Instala **Python 3.11+** desde [python.org](https://www.python.org/downloads/) (marca *Add python.exe to PATH*),
-   **Node.js LTS** desde [nodejs.org](https://nodejs.org/) y **Git** desde [git-scm.com](https://git-scm.com/).
+1. Instala **Node.js LTS** desde [nodejs.org](https://nodejs.org/) y **Git** desde [git-scm.com](https://git-scm.com/).
 2. Instala las dos herramientas en **PowerShell**:
    ```powershell
    npm install -g @anthropic-ai/claude-code
@@ -101,16 +100,21 @@ normal; las respuestas rápidas y apagar un asiento ayudan con las preguntas cot
    ```
 3. Inicia sesión una vez, en PowerShell normal (no como Administrador): `claude` (inicia sesión y luego `/exit`) y
    `codex login` (elige *Sign in with ChatGPT*).
-4. Descarga Ondari, descomprímelo en un lugar fijo y haz doble clic en **`Ondari.bat`**.
-   La primera vez instala lo que necesita (pywebview para la ventana, pypdf para los PDF, qrcode para vincular el
-   teléfono) y crea un acceso directo. **Configuración** muestra ✓ cuando las herramientas están listas.
+4. Descarga **`Ondari.exe`** de la [última versión](https://github.com/alfredo-apa/Ondari/releases) y guárdalo en un
+   lugar fijo (por ejemplo una carpeta en Documentos). Haz doble clic. Windows puede avisar que es de un editor
+   desconocido: elige **Más información → Ejecutar de todas formas**. **Configuración** muestra ✓ cuando las
+   herramientas están listas.
+
+   El .exe no necesita Python. Para usar el código fuente, instala **Python 3.11+** (marca *Add python.exe to PATH*),
+   descarga el zip del código y haz doble clic en **`Ondari.bat`**: la primera vez instala lo que necesita.
 
 macOS y Linux: `./run.sh` (menos probado).
 
 ### Actualizar
 
-Descomprime la nueva versión sobre la carpeta anterior (o donde quieras) y ábrela. Tus proyectos viven en
-`%LOCALAPPDATA%\Ondari`, fuera de la carpeta del programa, así que siempre siguen ahí.
+Ondari te avisa cuando sale una versión nueva (puedes desactivarlo en Configuración). Reemplaza `Ondari.exe` por el
+nuevo (o descomprime el nuevo código sobre la carpeta anterior) y ábrelo. Tus proyectos viven en
+`%LOCALAPPDATA%\Ondari`, fuera del programa, así que siempre siguen ahí.
 
 ## Primeros pasos
 

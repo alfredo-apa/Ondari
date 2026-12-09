@@ -10,10 +10,12 @@ Checklist for publishing a version (for example 1.0.0).
    - New project with a code folder; clone and pull a repo.
    - Guests: read-only by default; approvals work; revoke works.
 4. **Screenshots**: refresh `docs/images/` if the interface changed (use demo data, no personal paths).
-5. **Build** on Windows: run `build_exe.bat` and test `dist\Ondari.exe` once.
-6. **Commit and tag**: `git commit -am "Release x.y.z"`, `git tag vx.y.z`, `git push --tags`.
-7. **GitHub release**: create it from the tag, paste the changelog section, and attach:
-   - `Ondari-x.y.z.zip`: the source folder, without `data/`, `.venv/`, `build/` or `dist/`.
-   - `Ondari.exe`
+5. **Tests**: `python -m unittest discover -s tests -v` must pass (GitHub also runs them on every push, on Windows
+   and Linux: see the *Tests* workflow).
+6. **Commit and tag**: `git commit -am "Release x.y.z"`, `git tag vx.y.z`, `git push origin main vx.y.z`.
+7. **GitHub builds the release by itself** (*Release* workflow): it runs the tests on Windows, builds `Ondari.exe`,
+   checks that it starts, and publishes the release with the changelog section, `Ondari.exe` and the source zip.
+   Versions below 1.0 are marked as pre-releases. Check the run in the **Actions** tab, then download the .exe from
+   the release and open it once. (`build_exe.bat` still builds it by hand on Windows.)
 8. Keep the credit line ("Built with Claude Opus 5.5 by Anthropic"), the LICENSE (PolyForm Noncommercial 1.0.0) and the
    NOTICE file with its two `Required Notice:` lines in every release.

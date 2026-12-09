@@ -11,13 +11,16 @@ You'll get an answer as soon as possible; this is a volunteer project, so please
 Ondari runs on your own computer and acts with your permissions. Its rules:
 
 **Your controls are local only.**
-The host app listens on `127.0.0.1` only. It rejects requests addressed to any other host name (DNS rebinding)
-and accepts writes only as `application/json`, so other websites can't drive it from your browser.
+The host app listens on `127.0.0.1` only. It rejects requests addressed to any other host name (DNS rebinding),
+accepts writes only as `application/json` and refuses writes whose `Origin` is another website, so other websites
+can't drive it from your browser. Its pages can't be framed by other sites.
 
 **Guests get a separate, limited door.**
 Guest access is off by default. When on, a second server (port 8766) accepts only Tailscale, private-network and
 loopback addresses. It serves only the shared round table, through an unguessable per-guest link that can be revoked.
-It has no route to settings, other projects, other round tables, file paths, or the host API.
+It has no route to settings, other projects, other round tables, file paths, or the host API. The guest page may
+only talk to its own server (strict Content-Security-Policy). A guest can't make a line look like it came from you
+(typed `[User]:` lines are marked as quoted for the AIs) and can't close your tasks.
 Knowledge files are hidden until the host approves, guests can't make the AIs answer, and a guest message
 can never trigger file edits. Messages are length- and rate-limited.
 
@@ -25,13 +28,14 @@ can never trigger file edits. Messages are length- and rate-limited.
 Phone access is off by default. When on, a third server (port 8767) only accepts the networks you open in
 **Connections** (Tailscale by default) and only paired devices: pairing needs a 6-digit code shown on the computer,
 valid for 10 minutes and for 5 tries, and the pairing page only works while a code is shown. A paired device gets a
-long random token in an HttpOnly, SameSite=Strict cookie (Secure on https); only its hash is stored. Paired devices
+long random token in an HttpOnly, SameSite=Strict cookie (Secure on https) and a recovery key; only their hashes are
+stored. A recovery key brings back that one device (never adds a new one) and is replaced each time it's used. Paired devices
 can't change phone access, pairing, connections or quit the app, and can be removed at any time.
 
 **Nothing is public until you open it.**
 **Connections** controls, separately for your devices and for guests, which networks may connect: Tailscale, same
-Wi-Fi, other private networks, extra ranges. A public address (Cloudflare tunnel, ngrok, or your own such as
-Tailscale Funnel) makes that port reachable from the internet; pairing or guest links still apply, and it can close
+Wi-Fi, other private networks, extra ranges. A public address (Cloudflare tunnel, ngrok, Tailscale Funnel for guests, or your own) makes that port reachable
+from the internet; pairing or guest links still apply, and it can close
 itself after a set time.
 
 **The AI tools run with your account and your files.**
@@ -41,6 +45,14 @@ Project settings → Permissions: *Edit files* (`acceptEdits` / `workspace-write
 also allows only the commands you list (Claude Code `--allowedTools`; Codex runs them inside its sandbox, with network
 access for package restore). They're told never to commit; Ondari only commits when you click. A guest's message
 is always answered read-only. API-key environment variables are removed from their environment.
+
+**Project images are read-only and stay inside the project.**
+Thumbnails of images the AIs mention are served only for image files inside the project's linked folders (no `../`,
+no links leading outside, no hidden folders such as `.git`), and never to guests.
+
+**Updates are only checked, never installed.**
+Ondari asks GitHub's public releases list for the newest version (twice a day, can be turned off) and shows a link.
+Nothing about you or your projects is sent, and nothing is downloaded or run by itself.
 
 **API keys stay with their own service.**
 Each API seat stores its own key. A key is only sent to that seat's base URL, and the global OpenAI key only to
@@ -59,8 +71,10 @@ the data folder, protected by your operating-system account. Don't share that fo
 
 - Connections over a local network or a Tailscale IP use plain HTTP (Tailscale itself is encrypted). Public addresses
   through Cloudflare, ngrok or Tailscale Funnel use HTTPS.
-- Paired devices and guests use bearer tokens: anyone who copies a guest link or a device's cookie gets that access.
-  Revoke guests and remove devices you no longer use.
+- Paired devices and guests use bearer tokens: anyone who copies a guest link, a device's cookie or its recovery
+  key gets that access. Revoke guests and remove devices you no longer use (that also cancels the device's key).
+- Recovery keys are limited to 10 tries every 10 minutes for all phones together, so someone guessing could make you
+  wait, but can't realistically guess a key (16 characters from a 32-letter alphabet).
 - AI replies are visible to guests. Prompt injection from guest messages is mitigated (untrusted-input instructions,
   no edits, host-triggered answers) but can't be ruled out. Keep secrets out of repos you share.
 - Content you send reaches Anthropic and/or OpenAI under their terms. Don't include data you aren't allowed to share,

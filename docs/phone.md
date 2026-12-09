@@ -35,7 +35,8 @@ With a public address (Cloudflare, ngrok, your own), the app is reachable from t
 
 - **The phone shows a Tailscale warning "DNS unavailable"**: on Android, set **Settings → Connections → More connection settings → Private DNS** to *Automatic* or *Off*, then turn Tailscale off and on. If it stays, add a nameserver (e.g. Cloudflare) in the Tailscale admin console → DNS.
 - **ERR_CONNECTION_ABORTED / the page doesn't load**: wait a minute (the first https certificate takes time), then try again. On the laptop, `tailscale serve status` must show the https address with `proxy http://127.0.0.1:8767`. In Chrome on the phone, *Settings → Privacy and security → Use secure DNS* can bypass Tailscale: turn it off.
-- **The installed app asks to pair again**: the app and Chrome may be paired on different addresses. Show a new code on the laptop and type it in the app.
+- **The phone lost its pairing** (Chrome cleared its data, a new phone…): on the pairing page tap **Lost the pairing? Use your recovery key** and type the key you saved when you paired. You don't need the laptop. Each time you use a key you get a new one: save it again. Phones paired before 0.15 have no key yet: open Ondari on the phone, **Settings → Make a new recovery key**.
+- **"Can't reach your computer"**: the phone shows what to check (Tailscale on the phone, the laptop awake, Ondari open) and keeps trying by itself every 15 seconds.
 - **Anything else**: `http://100.x.y.z:8767` (the Tailscale number, no DNS needed) works from Chrome while you sort out https.
 
 ## Notifications (optional)
@@ -58,4 +59,12 @@ You'll get a notification when a round table finishes, when an AI has a question
 
 ## Removing a phone
 
-**Settings → 📱 Phone → Paired devices → Remove**. That phone has to be paired again with a new code.
+**Settings → 📱 Phone → Paired devices → Remove**. That phone has to be paired again with a new code, and its recovery
+key stops working.
+
+## Recovery key
+
+When you pair, the phone shows a **recovery key** (like `K7QM-3HXP-…`). Save it in a note or your password manager.
+If the phone ever loses its pairing, type it on the pairing page to get back in from anywhere, without the laptop.
+Pairing always happens on one address (the https one, when it's set up), so the app and Chrome don't end up paired
+separately. Re-pairing a phone replaces its old entry instead of adding another one.

@@ -4,11 +4,36 @@ All notable changes to Ondari (called Round Table before 0.14.0) are listed here
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
-### Fixed
-- **Helper jobs always went to the first AI.** Refresh with AI, Draft summary, the knowledge brief and the commit
-  message now go to the AIs at this table in turn, so none of them is "the main one".
+
+## [0.15.0] - 2026-12-08
 ### Added
+- **Ondari.exe from GitHub.** Each version is built on Windows by GitHub, checked to start, and published on the
+  Releases page with the source. Testers no longer need Python.
+- **Phone recovery key.** Pairing gives the phone a key to save. If the phone ever loses its pairing, type the key on
+  the pairing page to get back in, without the laptop. Phones paired earlier can make one in Settings.
+- **"Can't reach your computer" screen** on the phone, saying what to check (Tailscale, the laptop asleep, Ondari
+  closed) and trying again by itself. Inside the app, a banner shows when the connection drops and goes away when it's
+  back.
+- **Update notice**: Ondari tells you when a newer version is on GitHub (twice-a-day check, can be turned off;
+  nothing about you is sent). Settings → Check now.
+- **Tailscale Funnel for guests**, built in: Connections → Guests → Public address → Tailscale Funnel. Guests open the
+  link in any browser; nothing to install. It closes when you quit.
+- **PDF preview** inside Ondari (👁 Preview on a document card).
+- **Thumbnails of images the AIs mention** by path (for example `docs/mockup.png`), from the project's own folders.
+- **Automatic tests** (27 so far: tasks, the rename, images, guests, phone pairing, Funnel, security), run by GitHub on
+  Windows and Linux on every push.
 - Bug-report and idea forms on GitHub (English and Spanish).
+### Fixed
+- **Phones kept losing their pairing.** Pairing now always happens on one address (the https one when it's set up),
+  so the app and Chrome aren't paired separately, and re-pairing a phone replaces its old entry instead of adding
+  another "Android phone".
+- **Helper jobs always went to the first AI.** Refresh with AI, Draft summary, knowledge briefs and commit messages
+  now go to the AIs at this table in turn.
+### Security
+- The main window refuses changes sent from other websites (Origin check) and can't be framed by them.
+- The guest page has a strict Content-Security-Policy: it can only talk to its own server.
+- A guest can't make a line look like it came from you (`[User]:` lines in guest messages are marked as quoted).
+- Very large requests are refused, and malformed pairing requests no longer cause errors.
 
 ## [0.14.0] - 2026-12-08
 ### Changed

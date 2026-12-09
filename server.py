@@ -6,7 +6,7 @@ Ollama model) work on your projects together.
 No third-party packages needed: Python 3.9+ standard library only.
 Run:  python server.py      then open http://127.0.0.1:8765
 """
-__version__ = "0.14.0"
+__version__ = "0.15.0"
 
 import fnmatch
 import json
@@ -71,6 +71,7 @@ DEFAULT_SETTINGS = {
     "phone_enabled": False,
     "phone_port": 8767,
     "keep_awake": True,
+    "update_check": True,
     "ntfy_topic": "",
     "phone_nets": {"tailscale": True, "lan": False, "vpn": False},
     "phone_custom_nets": "",
@@ -204,6 +205,28 @@ def image_path(pid, file):
     if images_dir(pid).resolve() not in f.parents:
         raise ValueError("bad image name")
     return f
+
+
+def project_image_file(pid, rel):
+    """An image an AI mentioned, by its path inside one of the project's linked folders (or the project's images).
+    Read-only, image files only, and never outside those folders (no ../, no links that leave them)."""
+    rel = str(rel or "").strip().strip("`'\"").replace("\\", "/")
+    if not rel or len(rel) > 500 or "\x00" in rel or Path(rel).suffix[1:].lower() not in IMAGE_EXT:
+        return None
+    pr = load_project(pid)
+    roots = [Path(lf["path"]) for lf in pr.get("linked_folders", []) if lf.get("path")] + [images_dir(pid)]
+    for root in roots:
+        try:
+            root = root.resolve()
+            cand = Path(rel) if Path(rel).is_absolute() else root / rel.lstrip("/")
+            cand = cand.resolve()
+        except (OSError, ValueError):
+            continue
+        if (cand == root or root in cand.parents) and cand.is_file() and cand.stat().st_size <= 20_000_000:
+            if any(part.startswith(".") and part not in (".", "..") for part in cand.relative_to(root).parts[:-1]):
+                continue   # skip hidden folders such as .git or .env stores
+            return cand
+    return None
 
 
 def is_image(name):
@@ -863,6 +886,8 @@ def transcript_for(seat, messages, settings, pid=None):
                 label = "User"
             elif m["role"] == "guest":
                 label = f"Guest {m.get('name', '')}".strip()
+                # A guest can't pretend a line is from the user or an AI by typing "[User]: …" on its own line.
+                m = dict(m, content=re.sub(r"(?m)^(\s*)\[", r"\1(quoted) [", m["content"]))
             else:
                 label = seats.get(m.get("seat_id"), {}).get("name", m.get("name", "Participant"))
             role, text = "user", f"[{label}]: {m['content']}"
@@ -886,6 +911,36 @@ def transcript_for(seat, messages, settings, pid=None):
 # ---------------------------------------------------------------- model providers
 class ProviderError(Exception):
     pass
+
+
+RELEASES_URL = "https://api.github.com/repos/alfredo-apa/Ondari/releases?per_page=10"
+UPDATE = {"at": 0, "info": None}
+
+
+def _ver(v):
+    """'v0.15.0' → (0, 15, 0); pre-release suffixes sort before the plain version."""
+    m = re.match(r"v?(\d+)\.(\d+)\.(\d+)(.*)", str(v).strip())
+    return (int(m[1]), int(m[2]), int(m[3]), 0 if m[4] else 1) if m else (0, 0, 0, 0)
+
+
+def check_update(force=False):
+    """Is there a newer Ondari on GitHub? Asked at most every 12 hours; never fails loudly. Nothing about you is sent."""
+    if not force and UPDATE["info"] is not None and time.time() - UPDATE["at"] < 12 * 3600:
+        return UPDATE["info"]
+    info = {"current": __version__, "latest": __version__, "newer": False, "url": "", "notes": ""}
+    try:
+        req = urllib.request.Request(RELEASES_URL, headers={"accept": "application/vnd.github+json",
+                                                            "user-agent": "Ondari/" + __version__})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            rels = [x for x in json.loads(r.read().decode("utf-8")) if not x.get("draft")]
+        best = max(rels, key=lambda x: _ver(x.get("tag_name", "")), default=None)
+        if best and _ver(best["tag_name"]) > _ver(__version__):
+            info.update(latest=best["tag_name"].lstrip("v"), newer=True, url=best.get("html_url", ""),
+                        notes=(best.get("body") or "")[:1500])
+    except Exception as e:
+        info["error"] = str(e)[:200]
+    UPDATE.update(at=time.time(), info=info)
+    return info
 
 
 def http_json(method, url, body=None, headers=None, timeout=600):
@@ -1367,6 +1422,8 @@ def api(method, parts, query, body):
                 s["turn_order"] = body["turn_order"]
             if "quick_answers" in body:
                 s["quick_answers"] = bool(body["quick_answers"])
+            if "update_check" in body:
+                s["update_check"] = bool(body["update_check"])
             if "general_instructions" in body:
                 s["general_instructions"] = str(body["general_instructions"] or "")[:8000]
             if "display_name" in body:
@@ -1778,6 +1835,10 @@ def api(method, parts, query, body):
     if parts == ["import", "roundtable"] and method == "POST":
         r = import_roundtable(body["path"], include_settings=bool(body.get("include_settings")))
         return 200, r
+    if parts == ["update"] and method == "GET":
+        if not load_settings().get("update_check", True) and not query.get("force"):
+            return 200, {"current": __version__, "newer": False, "off": True}
+        return 200, check_update(force=bool(query.get("force")))
     if parts == ["quit"] and method == "POST":
         threading.Timer(0.3, request_quit).start()
         return 200, {"ok": True, "version": __version__}
@@ -3245,6 +3306,12 @@ def guest_api(method, tok, rest, query, body):
     return 404, {"error": "not found"}
 
 
+# The guest page may only talk to this server: even if something slipped into a message, it couldn't load or send
+# anything elsewhere.
+GUEST_CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+             "connect-src 'self'; font-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+
 class GuestHandler(BaseHTTPRequestHandler):
     """Second listener for invited guests. Serves ONLY the guest page, icons and /gapi. Never the host API."""
     server_version = "Ondari-guest"
@@ -3252,12 +3319,14 @@ class GuestHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
-    def _send(self, status, payload, ctype="application/json"):
+    def _send(self, status, payload, ctype="application/json", csp=None):
         data = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
         self.send_response(status)
         self.send_header("content-type", ctype)
         self.send_header("content-length", str(len(data)))
         self.send_header("cache-control", "no-store")
+        if csp:
+            self.send_header("content-security-policy", csp)
         self.send_header("referrer-policy", "no-referrer")
         self.send_header("x-content-type-options", "nosniff")
         self.send_header("x-frame-options", "DENY")
@@ -3276,7 +3345,7 @@ class GuestHandler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         parts = [x for x in url.path.split("/") if x]
         if method == "GET" and len(parts) == 2 and parts[0] == "g":
-            return self._send(200, (STATIC / "guest.html").read_bytes(), "text/html; charset=utf-8")
+            return self._send(200, (STATIC / "guest.html").read_bytes(), "text/html; charset=utf-8", csp=GUEST_CSP)
         if method == "GET" and parts == ["i18n.js"]:
             return self._send(200, (STATIC / "i18n.js").read_bytes(), "text/javascript; charset=utf-8")
         if method == "GET" and len(parts) == 2 and parts[0] == "icons":
@@ -3331,7 +3400,30 @@ def ensure_guest_server(s):
 import hashlib
 import secrets
 
-PHONE = {"srv": None, "port": None, "error": "", "code": None, "code_until": 0, "tries": 0}
+PHONE = {"srv": None, "port": None, "error": "", "code": None, "code_until": 0, "tries": 0,
+         "canon": ("", 0), "rtries": []}
+RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # no 0/O or 1/I, so it can be typed from a note
+
+
+def new_recovery_key():
+    return "-".join("".join(secrets.choice(RECOVERY_ALPHABET) for _ in range(4)) for _ in range(4))
+
+
+def _norm_recovery(k):
+    return "".join(ch for ch in str(k).upper() if ch in RECOVERY_ALPHABET)
+
+
+def phone_canonical_url():
+    """The one address phones should pair on (https://<name>.ts.net when `tailscale serve` is on), cached a minute.
+    Pairing is remembered per address, so mixing addresses looked like losing the pairing."""
+    url, at = PHONE["canon"]
+    if time.time() - at > 60:
+        try:
+            url = tailscale_info().get("https_url", "") if tailscale_exe() else ""
+        except Exception:
+            url = ""
+        PHONE["canon"] = (url, time.time())
+    return url
 
 
 def tailscale_exe():
@@ -3421,7 +3513,8 @@ def phone_api(method, parts, body):
     if parts == ["phone"] and method == "GET":
         return 200, {"enabled": bool(s.get("phone_enabled")), "port": s.get("phone_port", 8767), "error": PHONE["error"],
                      "running": bool(PHONE["srv"]), "tailscale": tailscale_info(),
-                     "devices": [{k: d.get(k) for k in ("id", "name", "created", "last_seen")} for d in s.get("phone_devices", [])],
+                     "devices": [dict({k: d.get(k) for k in ("id", "name", "created", "last_seen")}, recovery=bool(d.get("rhash")))
+                                 for d in s.get("phone_devices", [])],
                      "ntfy_topic": s.get("ntfy_topic", ""), "keep_awake": bool(s.get("keep_awake", True)),
                      "code": PHONE["code"] if PHONE["code_until"] > time.time() else None,
                      "nets": s.get("phone_nets") or {}, "custom_nets": s.get("phone_custom_nets", ""),
@@ -3584,9 +3677,51 @@ def ngrok_exe():
     return find_exe("ngrok", ("/opt/homebrew/bin/ngrok", "/usr/local/bin/ngrok"))
 
 
+FUNNEL_PORT = 8443   # Tailscale Funnel only allows 443, 8443 and 10000; 443 is taken by the phone's `tailscale serve`
+
+
+def _tailscale_run(args, timeout=30):
+    import subprocess
+    exe = tailscale_exe()
+    if not exe:
+        return 1, "Tailscale isn't installed."
+    try:
+        r = subprocess.run([exe, *args], capture_output=True, timeout=timeout,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace").strip()
+    except Exception as e:
+        return 1, str(e)
+
+
+def funnel_on(port):
+    """Publish the guest port on the internet with Tailscale Funnel: https://<laptop>.<tailnet>.ts.net:8443.
+    Guests need nothing installed. Runs in Tailscale's background (--bg), so it survives Ondari restarts until turned off."""
+    code, out = _tailscale_run(["funnel", "--bg", f"--https={FUNNEL_PORT}", f"http://127.0.0.1:{port}"])
+    if code != 0:
+        low = out.lower()
+        if "funnel" in low and ("not enabled" in low or "nodeattr" in low or "policy" in low or "access controls" in low):
+            out = ("Funnel isn't allowed on your tailnet yet. Open the link Tailscale gives below (or the admin console → "
+                   "Access controls) and enable Funnel for this computer, then try again.\n\n" + out)
+        elif "https" in low and "enable" in low:
+            out = "Turn on HTTPS certificates first: Tailscale admin console → DNS → Enable HTTPS.\n\n" + out
+        return False, out[-900:]
+    return True, out
+
+
+def funnel_off():
+    return _tailscale_run(["funnel", f"--https={FUNNEL_PORT}", "off"])
+
+
+def funnel_url():
+    dns = (tailscale_info() or {}).get("dns", "")
+    return f"https://{dns}:{FUNNEL_PORT}" if dns else ""
+
+
 def stop_tunnel(role=None):
     for r in ([role] if role else ROLES):
         t = TUNNELS[r]
+        if t.get("kind") == "tailscale_funnel":
+            funnel_off()
         p = t.get("proc")
         if p and p.poll() is None:
             try:
@@ -3610,6 +3745,17 @@ def _ensure_tunnel(s, role):
     c = conn(s, role)
     T = TUNNELS[role]
     want = c["tunnel"] if c["enabled"] else "none"
+    if want == "tailscale_funnel":
+        if role != "guest":
+            T.update(kind=want, error="Tailscale Funnel is only for guests. Your own phone uses Tailscale directly.")
+            return
+        if T["kind"] == want and T["url"] and not T["error"]:
+            return
+        if T["kind"] not in ("none", "custom", want):
+            stop_tunnel(role)
+        ok, out = funnel_on(c["port"])
+        T.update(proc=None, kind=want, url=funnel_url() if ok else "", log=out[-1200:], error="" if ok else out)
+        return
     if want in ("none", "custom"):
         if T["kind"] not in ("none", "custom"):
             stop_tunnel(role)
@@ -3666,7 +3812,8 @@ def tunnel_status(role="phone"):
     T = TUNNELS[role]
     p = T.get("proc")
     return {"kind": T["kind"], "url": T["url"], "error": T["error"],
-            "running": bool(p and p.poll() is None) or T["kind"] == "custom",
+            "running": bool(p and p.poll() is None) or T["kind"] == "custom" or (T["kind"] == "tailscale_funnel" and bool(T["url"])),
+            "tailscale": bool(tailscale_exe()),
             "log": T["log"][-1200:], "cloudflared": bool(cloudflared_exe()), "ngrok": bool(ngrok_exe())}
 
 
@@ -3729,7 +3876,9 @@ def connections_put(body):
             if bad:
                 return 400, {"error": "Not a valid network: " + ", ".join(bad) + " (use a form like 10.147.17.0/24)"}
             s[f"{role}_custom_nets"] = str(body["custom_nets"] or "")[:500]
-        if body.get("tunnel") in ("none", "cloudflare_quick", "cloudflare_named", "ngrok", "custom"):
+        if body.get("tunnel") in ("none", "cloudflare_quick", "cloudflare_named", "ngrok", "custom", "tailscale_funnel"):
+            if body["tunnel"] == "tailscale_funnel" and role != "guest":
+                return 400, {"error": "Tailscale Funnel is only for guests."}
             s[f"{role}_tunnel"] = body["tunnel"]
             if body["tunnel"] == "none":
                 s[f"{role}_tunnel_until"] = 0
@@ -3773,19 +3922,42 @@ def tunnel_timer_loop():
 
 
 PAIR_PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ondari · pair this device</title><link rel="icon" href="/icons/favicon.png"><style>
+<title>Ondari · pair this device</title><link rel="icon" href="/icons/favicon.png"><link rel="manifest" href="/manifest.webmanifest"><style>
 body{font:16px system-ui,sans-serif;background:#12131c;color:#e9eaf5;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}
 .c{background:#1c1e2b;padding:26px;border-radius:16px;width:min(380px,90vw)}img{width:56px}h1{font-size:20px;margin:10px 0}
 input,button{width:100%;box-sizing:border-box;font-size:18px;padding:12px;border-radius:10px;border:1px solid #3a3d55;background:#12131c;color:#fff;margin-top:10px}
-button{background:#6d5ef5;border:0;font-weight:600}p{color:#a5a8c2;font-size:14px}.e{color:#ff8b8b}</style></head><body><div class="c">
-<img src="/icons/app-256.png" alt=""><h1>Ondari</h1><p><b>This device isn't paired yet.</b></p>
-<p>1. On your laptop, in Ondari: <b>Settings → 📱 Phone → Show pairing code</b>.<br>2. Type the 6-digit code here (it works for 10 minutes).</p>
-<input id="code" inputmode="numeric" maxlength="6" placeholder="123456"><input id="name" placeholder="Device name, e.g. Alfredo's phone">
-<button onclick="go()">Pair this device</button><p class="e" id="err"></p></div><script>
-const q=new URLSearchParams(location.search);document.getElementById('code').value=q.get('code')||'';
-document.getElementById('name').value=/android/i.test(navigator.userAgent)?'Android phone':/iphone|ipad/i.test(navigator.userAgent)?'iPhone':'Phone';
-async function go(){const r=await fetch('/pair',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code:document.getElementById('code').value.trim(),name:document.getElementById('name').value.trim()})});
-const j=await r.json();if(r.ok)location.href='/';else document.getElementById('err').textContent=j.error||'Error';}
+button{background:#6d5ef5;border:0;font-weight:600}button.l{background:none;color:#a99cff;font-size:15px;font-weight:500;padding:8px}
+p{color:#a5a8c2;font-size:14px}.e{color:#ff8b8b}.k{font:600 22px ui-monospace,monospace;letter-spacing:1px;color:#fff;background:#12131c;
+border:1px dashed #6d5ef5;border-radius:10px;padding:14px;text-align:center;user-select:all}.h{display:none}</style></head><body><div class="c">
+<img src="/icons/app-256.png" alt=""><h1>Ondari</h1>
+<div id="pair"><p><b data-t="notyet"></b></p><p data-t="steps"></p>
+<input id="code" inputmode="numeric" maxlength="6" placeholder="123456"><input id="name">
+<button onclick="go()" data-t="pair"></button><button class="l" onclick="mode(1)" data-t="havekey"></button></div>
+<div id="rec" class="h"><p data-t="rechelp"></p><input id="rkey" autocapitalize="characters" autocomplete="off" placeholder="ABCD-EFGH-JKLM-NPQR">
+<button onclick="go(1)" data-t="restore"></button><button class="l" onclick="mode(0)" data-t="usecode"></button></div>
+<div id="done" class="h"><p><b data-t="paired"></b></p><p data-t="savekey"></p><div class="k" id="key"></div>
+<button onclick="copyKey()" data-t="copy"></button><button onclick="location.href='/'" data-t="saved"></button></div>
+<p class="e" id="err"></p></div><script>
+const es=/^es/i.test(navigator.language||'');
+const T={notyet:["This device isn't paired yet.","Este dispositivo aún no está vinculado."],
+steps:["1. On your laptop, in Ondari: <b>Settings → 📱 Phone → Show pairing code</b>.<br>2. Type the 6-digit code here (it works for 10 minutes).","1. En tu laptop, en Ondari: <b>Configuración → 📱 Teléfono → Mostrar código</b>.<br>2. Escribe aquí el código de 6 dígitos (sirve 10 minutos)."],
+pair:["Pair this device","Vincular este dispositivo"],havekey:["Lost the pairing? Use your recovery key","¿Se perdió la vinculación? Usa tu clave de recuperación"],
+rechelp:["Type the recovery key you saved when you paired this phone. You don't need the laptop for this.","Escribe la clave de recuperación que guardaste al vincular este teléfono. No necesitas la laptop."],
+restore:["Get my pairing back","Recuperar mi vinculación"],usecode:["Use a code from the laptop instead","Mejor usar un código de la laptop"],
+paired:["Paired ✓","Vinculado ✓"],savekey:["Save this recovery key somewhere safe (a note, your password manager). If this phone ever loses its pairing, type it on the pairing page to get back in without the laptop. You'll get a new key each time you use it.","Guarda esta clave de recuperación en un lugar seguro (una nota, tu gestor de contraseñas). Si este teléfono pierde la vinculación, escríbela en la página de vinculación para volver a entrar sin la laptop. Cada vez que la uses recibirás una nueva."],
+copy:["Copy the key","Copiar la clave"],copied:["Copied ✓","Copiada ✓"],saved:["I saved it, open Ondari","Ya la guardé, abrir Ondari"],name:["Device name, e.g. Alfredo's phone","Nombre del dispositivo, p. ej. Teléfono de Alfredo"]};
+const t=k=>T[k][es?1:0];document.querySelectorAll('[data-t]').forEach(e=>e.innerHTML=t(e.dataset.t));
+const q=new URLSearchParams(location.search);const $=i=>document.getElementById(i);
+$('code').value=q.get('code')||'';$('name').placeholder=t('name');
+let prev='';try{prev=localStorage.getItem('ondari-device')||'';$('name').value=localStorage.getItem('ondari-device-name')||''}catch(e){}
+if(!$('name').value)$('name').value=/android/i.test(navigator.userAgent)?'Android phone':/iphone|ipad/i.test(navigator.userAgent)?'iPhone':'Phone';
+function mode(r){$('pair').classList.toggle('h',!!r);$('rec').classList.toggle('h',!r);$('err').textContent=''}
+async function go(r){$('err').textContent='';const body=r?{recovery:$('rkey').value}:{code:$('code').value.trim(),name:$('name').value.trim(),previous:prev};
+const res=await fetch('/pair',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+const j=await res.json().catch(()=>({}));if(!res.ok){$('err').textContent=j.error||'Error';return}
+try{localStorage.setItem('ondari-device',j.device);if(!r)localStorage.setItem('ondari-device-name',$('name').value.trim())}catch(e){}
+$('pair').classList.add('h');$('rec').classList.add('h');$('done').classList.remove('h');$('key').textContent=j.recovery}
+function copyKey(){navigator.clipboard&&navigator.clipboard.writeText($('key').textContent).then(()=>{event.target.textContent=t('copied')})}
 </script></body></html>"""
 
 
@@ -3856,6 +4028,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("content-length", str(len(data)))
         self.send_header("cache-control", "no-store")
         self.send_header("x-ondari-instance", INSTANCE_ID)
+        self.send_header("x-frame-options", "SAMEORIGIN")   # no other site can frame Ondari (clickjacking)
+        self.send_header("x-content-type-options", "nosniff")
+        self.send_header("referrer-policy", "same-origin")
         self.end_headers()
         try:
             self.wfile.write(data)
@@ -3869,6 +4044,10 @@ class Handler(BaseHTTPRequestHandler):
         host = (self.headers.get("host") or "").split(":")[0]
         if host not in ("127.0.0.1", "localhost"):
             return self._send(403, {"error": "forbidden host"})
+        # Changes may only come from Ondari's own page, never from another website open in the same browser.
+        origin = self.headers.get("origin")
+        if method != "GET" and origin and urlparse(origin).hostname not in ("127.0.0.1", "localhost"):
+            return self._send(403, {"error": "forbidden origin"})
         return self._serve(method)
 
     def _serve(self, method):
@@ -3896,11 +4075,40 @@ class Handler(BaseHTTPRequestHandler):
             if not f or not f.is_file():
                 return self._send(404, b"not found", "text/plain")
             data = f.read_bytes()
+            nice = re.sub(r'[^\w.\- ]', "_", f.name.split("_", 1)[-1])
+            if "view=1" in (url.query or "") and f.suffix.lower() == ".pdf" and data[:5] == b"%PDF-":
+                # Preview inside Ondari (the browser's own PDF viewer). Only real PDFs, never HTML or scripts.
+                self.send_response(200)
+                self.send_header("content-type", "application/pdf")
+                self.send_header("content-disposition", f'inline; filename="{nice}"')
+                self.send_header("content-length", str(len(data)))
+                self.send_header("x-content-type-options", "nosniff")
+                self.send_header("cache-control", "private, max-age=300")
+                self.end_headers()
+                self.wfile.write(data)
+                return
             self.send_response(200)
             self.send_header("content-type", "application/octet-stream")
             self.send_header("content-disposition", 'attachment; filename="' + re.sub(r'[^\w.\- ]', "_", f.name.split("_", 1)[-1]) + '"')
             self.send_header("content-length", str(len(data)))
             self.send_header("x-content-type-options", "nosniff")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if method == "GET" and len(ip) == 3 and ip[0] == "projects" and ip[2] == "file":
+            try:
+                f = project_image_file(ip[1], (parse_qs(url.query).get("path") or [""])[0])
+            except (ValueError, KeyError, FileNotFoundError):
+                f = None
+            if not f:
+                return self._send(404, b"not found", "text/plain")
+            data = f.read_bytes()
+            self.send_response(200)
+            self.send_header("content-type", IMAGE_EXT.get(f.suffix[1:].lower(), "application/octet-stream"))
+            self.send_header("content-length", str(len(data)))
+            self.send_header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+            self.send_header("x-content-type-options", "nosniff")
+            self.send_header("cache-control", "private, max-age=60")
             self.end_headers()
             self.wfile.write(data)
             return
@@ -3922,6 +4130,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         body = {}
         length = int(self.headers.get("content-length") or 0)
+        if length > 120_000_000:   # the biggest upload is a 50 MB document, sent as base64
+            return self._send(413, {"error": "That's too big to send (over 120 MB)."})
         if length:
             body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
         parts = [p for p in url.path[len("/api/"):].split("/") if p]
@@ -3977,6 +4187,13 @@ class PhoneHandler(Handler):
             return self._serve(method)
         if url.path == "/pair":
             if method == "GET":
+                canon = phone_canonical_url()
+                host = (self.headers.get("host") or "").split(":")[0].lower()
+                if canon and host and host != urlparse(canon).hostname:
+                    self.send_response(302)
+                    self.send_header("location", canon + "/pair" + (("?" + url.query) if url.query else ""))
+                    self.end_headers()
+                    return
                 data = PAIR_PAGE.encode()
                 self.send_response(200)
                 self.send_header("content-type", "text/html; charset=utf-8")
@@ -3986,27 +4203,56 @@ class PhoneHandler(Handler):
                 return
             if method == "POST" and self.headers.get("content-type", "").startswith("application/json"):
                 length = min(int(self.headers.get("content-length") or 0), 4000)
-                body = json.loads(self.rfile.read(length) or b"{}")
+                try:
+                    body = json.loads(self.rfile.read(length) or b"{}")
+                    assert isinstance(body, dict)
+                except Exception:
+                    return self._send(400, {"error": "bad request"})
                 code = str(body.get("code", "")).strip()
-                if not PHONE["code"] or PHONE["code_until"] < time.time() or PHONE["tries"] >= 5:
-                    return self._send(403, {"error": "There's no active code. On the laptop press Settings → Phone → Show pairing code, then type the new code here."})
-                if not secrets.compare_digest(code, PHONE["code"]):
-                    PHONE["tries"] += 1
-                    return self._send(403, {"error": "Wrong code."})
-                tok = secrets.token_urlsafe(32)
-                with LOCK:
-                    st = load_settings()
-                    st.setdefault("phone_devices", []).append({"id": new_id()[:10], "name": str(body.get("name") or "Phone")[:60],
-                                                               "hash": _hash(tok), "created": time.time(), "last_seen": time.time()})
-                    write_json(SETTINGS_FILE, st)
-                PHONE.update(code=None, code_until=0)
+                rkey = _norm_recovery(body.get("recovery", ""))
+                tok, recovery = secrets.token_urlsafe(32), new_recovery_key()
+                if rkey:
+                    # Recovery key: get a lost pairing back from the phone alone. Ten tries per 10 minutes.
+                    now = time.time()
+                    PHONE["rtries"] = [t for t in PHONE["rtries"] if now - t < 600]
+                    if len(PHONE["rtries"]) >= 10:
+                        return self._send(429, {"error": "Too many tries. Wait 10 minutes, or pair with a code from the laptop."})
+                    PHONE["rtries"].append(now)
+                    with LOCK:
+                        st = load_settings()
+                        dev = next((d for d in st.get("phone_devices", [])
+                                    if d.get("rhash") and secrets.compare_digest(d["rhash"], _hash(rkey))), None)
+                        if not dev:
+                            return self._send(403, {"error": "That recovery key doesn't match any paired device. Check it, or pair with a code."})
+                        dev.update(hash=_hash(tok), rhash=_hash(_norm_recovery(recovery)), last_seen=now)
+                        write_json(SETTINGS_FILE, st)
+                    dev_id = dev["id"]
+                else:
+                    if not PHONE["code"] or PHONE["code_until"] < time.time() or PHONE["tries"] >= 5:
+                        return self._send(403, {"error": "There's no active code. On the laptop press Settings → Phone → Show pairing code, then type the new code here."})
+                    if not secrets.compare_digest(code, PHONE["code"]):
+                        PHONE["tries"] += 1
+                        return self._send(403, {"error": "Wrong code."})
+                    dev_id = new_id()[:10]
+                    with LOCK:
+                        st = load_settings()
+                        devs = st.setdefault("phone_devices", [])
+                        old = str(body.get("previous", ""))[:20]
+                        # Re-pairing the same phone replaces its old entry instead of adding another one.
+                        devs[:] = [d for d in devs if not (old and d["id"] == old)]
+                        devs.append({"id": dev_id, "name": str(body.get("name") or "Phone")[:60], "hash": _hash(tok),
+                                     "rhash": _hash(_norm_recovery(recovery)), "created": time.time(), "last_seen": time.time()})
+                        write_json(SETTINGS_FILE, st)
+                if not rkey:
+                    PHONE.update(code=None, code_until=0)
                 host = (self.headers.get("host") or "").split(":")[0]
                 https = host.endswith(".ts.net") or self.headers.get("x-forwarded-proto", "").lower() == "https" \
                     or any(t.get("url", "").startswith("https://" + host) for t in TUNNELS.values())
                 secure = "; Secure" if https else ""
-                data = b'{"ok": true}'
+                data = json.dumps({"ok": True, "device": dev_id, "recovery": recovery}).encode()
                 self.send_response(200)
                 self.send_header("content-type", "application/json")
+                self.send_header("cache-control", "no-store")
                 self.send_header("set-cookie", f"rt_dev={tok}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict{secure}")
                 self.send_header("content-length", str(len(data)))
                 self.end_headers()
@@ -4027,6 +4273,16 @@ class PhoneHandler(Handler):
                     if d["id"] == dev["id"]:
                         d["last_seen"] = time.time()
                 write_json(SETTINGS_FILE, st)
+        if url.path == "/api/me/recovery" and method == "POST":
+            # A new recovery key for this phone (replaces the old one), for phones paired before keys existed.
+            key = new_recovery_key()
+            with LOCK:
+                st = load_settings()
+                for d in st.get("phone_devices", []):
+                    if d["id"] == dev["id"]:
+                        d["rhash"] = _hash(_norm_recovery(key))
+                write_json(SETTINGS_FILE, st)
+            return self._send(200, {"recovery": key, "device": dev["id"], "name": dev.get("name", "")})
         return self._serve(method)
 
 

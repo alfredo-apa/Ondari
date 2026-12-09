@@ -78,7 +78,7 @@ async function gapi(method, path, body){
 }
 function md(src){
   const blocks = [];
-  src = String(src||"").replace(/```([\w+#.-]*)\n?([\s\S]*?)```/g, (_, l, code) => { blocks.push(code); return `\u0000${blocks.length-1}\u0000`; });
+  src = String(src||"").replace(/\u0000/g, "").replace(/```([\w+#.-]*)\n?([\s\S]*?)```/g, (_, l, code) => { blocks.push(code); return `\u0000${blocks.length-1}\u0000`; });
   let html = esc(src).replace(/`([^`\n]+)`/g,"<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g,"<strong>$1</strong>")
     .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g,"$1<em>$2</em>");
   const out = []; let list = null, para = [];

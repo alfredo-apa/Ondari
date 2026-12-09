@@ -41,10 +41,10 @@ Ondari must be open on your computer while guests use it.
 - **Anywhere, nothing to install for the guest: a public address.** In Connections → Guests → Public address:
   - **Cloudflare quick tunnel**: install `cloudflared` once (`winget install --id Cloudflare.cloudflared`). The
     address changes each time Ondari starts.
-  - **Tailscale Funnel**, if Tailscale is already on your computer: run
-    `tailscale funnel --bg --https=8443 http://127.0.0.1:8766` (accept the link it may show the first time), then
-    choose **An address I set up myself** and enter `https://<your-computer>.<your-tailnet>.ts.net:8443`.
-    Turn it off later with `tailscale funnel --https=8443 off`.
+  - **Tailscale Funnel**, if Tailscale is already on your computer: choose it and Ondari turns it on for you. The
+    address is `https://<your-computer>.<your-tailnet>.ts.net:8443`. The first time, Tailscale may ask you to allow
+    Funnel for this computer: the message in Connections says where. It closes when you choose *Closed*, when
+    **Close after** runs out, or when you quit Ondari.
   - **ngrok**, or **Cloudflare with your own domain**.
 
   Set **Close after** so the address doesn't stay open longer than you need. Guests still need their private link.

@@ -7,7 +7,7 @@ Free for noncommercial use · Windows-first desktop app · English / Español</p
 
 <p align="center"><a href="README.es.md">Leer en español</a></p>
 
-> **Preview (0.14).** Ondari is in public testing. It works and is used daily, but expect rough edges and
+> **Preview (0.15).** Ondari is in public testing. It works and is used daily, but expect rough edges and
 > changes before 1.0. Please [report problems](CONTRIBUTING.md#reporting-a-problem).
 >
 > Ondari was called **Round Table** before 0.14. Updating moves your projects over by itself.
@@ -90,8 +90,7 @@ seat help for everyday questions.
 
 ## Install (Windows)
 
-1. Install **Python 3.11+** from [python.org](https://www.python.org/downloads/) (tick *Add python.exe to PATH*),
-   **Node.js LTS** from [nodejs.org](https://nodejs.org/) and **Git** from [git-scm.com](https://git-scm.com/).
+1. Install **Node.js LTS** from [nodejs.org](https://nodejs.org/) and **Git** from [git-scm.com](https://git-scm.com/).
 2. Install the two tools in **PowerShell**:
    ```powershell
    npm install -g @anthropic-ai/claude-code
@@ -99,16 +98,20 @@ seat help for everyday questions.
    ```
 3. Sign in once, in a normal (not Administrator) PowerShell: `claude` (sign in, then `/exit`) and
    `codex login` (choose *Sign in with ChatGPT*).
-4. Download Ondari, unzip it somewhere permanent, and double-click **`Ondari.bat`**.
-   The first run installs what it needs (pywebview for the window, pypdf for PDFs, qrcode for phone pairing) and
-   adds a desktop shortcut. **Settings** shows ✓ when the tools are ready.
+4. Download **`Ondari.exe`** from the [latest release](https://github.com/alfredo-apa/Ondari/releases) and put it
+   somewhere permanent (for example a folder in Documents). Double-click it. Windows may warn that it's from an
+   unknown publisher: choose **More info → Run anyway**. **Settings** shows ✓ when the tools are ready.
+
+   No Python needed for the .exe. To run from the source instead, install **Python 3.11+** (tick *Add python.exe
+   to PATH*), download the source zip and double-click **`Ondari.bat`**: the first run installs what it needs.
 
 macOS and Linux: `./run.sh` (less tested).
 
 ### Updating
 
-Unzip the new version over the old folder (or anywhere) and start it. Your projects live in
-`%LOCALAPPDATA%\Ondari`, outside the program folder, so they're always there.
+Ondari tells you when a new version is out (you can turn this off in Settings). Replace `Ondari.exe` with the new one
+(or unzip the new source over the old folder) and start it. Your projects live in `%LOCALAPPDATA%\Ondari`, outside
+the program, so they're always there.
 
 ## Quick start
 
