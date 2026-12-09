@@ -15,5 +15,7 @@ To check coverage, switch to **Español** and look for English text outside mess
 
 1. Copy the `ES` table and `PATTERNS` list into new ones, for example `PT` and `PT_PATTERNS`.
 2. In `pick()`, accept the new language code, and in `tr()`, choose the table for the active language.
-3. Add the language to the 🌐 cycle in `index.html` (`cycleLang`) and `guest.html`.
+3. Add the language to the 🌐 cycle in `index.html` (`cycleLang`) and `guest.html`. The phone's pairing page and
+   its "can't reach your computer" page (`PAIR_PAGE` in `server.py`, `static/sw.js`) carry their own short
+   English/Spanish texts.
 4. Open a pull request with screenshots of the main screens.

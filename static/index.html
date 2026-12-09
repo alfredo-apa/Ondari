@@ -836,7 +836,7 @@ function toggleSeat(id){ state.active.has(id) ? state.active.delete(id) : state.
 function modeChanged(){ $("rounds").style.display = $("mode").value==="debate" ? "" : "none"; }
 
 function sideTabs(){
-  return `<div class="row" style="margin:-2px 0 10px;border-bottom:1px solid var(--line);padding-bottom:8px"><b class="grow">${tr("Overview")}</b><button class="small" onclick="openShare('project')" title="${tr("Invite someone to the whole project")}"><img class="ic sm" src="/icons/team.png" alt="">${tr("Share project")}</button><button class="small" onclick="openProjectSettings()" title="${tr("Project settings")}"><img class="ic sm" src="/icons/settings.png" alt="">${tr("Project settings")}</button></div>`;
+  return `<div class="row wrap" style="margin:-2px 0 10px;border-bottom:1px solid var(--line);padding-bottom:8px;gap:6px"><b class="grow" style="min-width:110px">${tr("Overview")}</b><button class="small" onclick="openShare('project')" title="${tr("Invite someone to the whole project")}"><img class="ic sm" src="/icons/team.png" alt="">${tr("Share project")}</button><button class="small" onclick="openProjectSettings()" title="${tr("Project settings")}"><img class="ic sm" src="/icons/settings.png" alt="">${tr("Project settings")}</button></div>`;
 }
 async function openFolder(which, i){
   try{ const r = await api("POST",`projects/${state.project.id}/open-folder`,{which, index:i}); if(!r.opened) modal(`<h2>${tr("Folder")}</h2><pre class="notr" style="white-space:pre-wrap">${esc(r.path)}</pre><div class="row"><span class="grow"></span><button onclick="closeModal()">OK</button></div>`); }

@@ -13,7 +13,8 @@ By default everything goes through **Tailscale**, a free private network between
    - Tick **Allow phone access**.
    - Press **Set up https**. The first time, Tailscale may ask you to turn on *HTTPS certificates* in its admin page: open the link it shows, turn it on, then press the button again. This gives your laptop an address like `https://your-laptop.your-tailnet.ts.net`, which the phone needs to install the app.
 3. Press **Show pairing code**. On the phone (Tailscale on), scan the QR code or open the address shown, check the 6-digit code, and press **Pair this device**. The code works once, for 10 minutes.
-4. In Chrome on the phone: **⋮ → Add to Home screen / Install app**. Ondari now opens like any app.
+4. The phone shows a **recovery key**: save it (see [Recovery key](#recovery-key)).
+5. In Chrome on the phone: **⋮ → Add to Home screen / Install app**. Ondari now opens like any app.
 
 ## Other ways to connect
 
@@ -29,7 +30,9 @@ By default everything goes through **Tailscale**, a free private network between
 | **ngrok** | anywhere | ✅ | `winget install --id Ngrok.Ngrok` and `ngrok config add-authtoken …` once |
 | **An address I set up myself** | depends | depends | point your tunnel or reverse proxy at `http://127.0.0.1:8767` and write its public address |
 
-With a public address (Cloudflare, ngrok, your own), the app is reachable from the internet. Only paired phones get in, the pairing page only exists while a code is shown on the laptop, and a code stops working after 5 wrong tries. Each address is paired separately, because the phone keeps its pairing per address.
+Tailscale Funnel also appears in Connections, but only for guests: your own phone uses Tailscale directly.
+
+With a public address (Cloudflare, ngrok, your own), the app is reachable from the internet. Only paired phones get in: pairing needs a code shown on the laptop (it stops working after 5 wrong tries) or that phone's recovery key (10 tries every 10 minutes). The phone keeps its pairing per address, so pair on the address you'll use; when https is set up, Ondari always sends you to it.
 
 ## If something goes wrong
 
@@ -55,7 +58,8 @@ You'll get a notification when a round table finishes, when an AI has a question
 
 - ✅ Everything in the round tables: send messages (with images and documents), answer questions, Team up, quick answers, your tasks, the overview, project settings, commits.
 - ✅ Rounds run on the laptop, so you can close the app or lock the phone: the round keeps going.
-- ❌ Laptop-only: phone access settings and pairing, Quit, the file and folder pickers, and "Continue in Claude Code / Codex" (it opens a terminal on the laptop).
+- ✅ **Shared with me**: projects other people shared with you, when you added their link in Ondari.
+- ❌ Laptop-only: phone access settings and pairing (except making a new recovery key for the phone itself), Quit, the file and folder pickers, and "Continue in Claude Code / Codex" (it opens a terminal on the laptop).
 
 ## Removing a phone
 

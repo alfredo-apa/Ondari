@@ -50,7 +50,8 @@ empresa, **Claude Code** y **Codex**, con la sesión de tus propias cuentas de C
 - **Commits desde la app**: elige archivos, mira los cambios, escribe el mensaje o deja que una IA lo sugiera, y
   opcionalmente haz push.
 - **Imágenes y documentos**: pega o arrastra capturas, PDF, Word, Excel y PowerPoint. Las IA ven las imágenes y leen
-  los documentos, y tú decides si cada uno entra al proyecto. **🎨** le pide a una IA que cree una imagen.
+  los documentos, y tú decides si cada uno entra al proyecto. Los PDF se abren en una vista previa, y las imágenes del
+  proyecto que menciona una IA aparecen en miniatura. **🎨** le pide a una IA que cree una imagen.
 - **IA activadas o no** por proyecto o por mesa: un proyecto, o solo una mesa, puede ser solo para personas.
 - **Nunca pierdes tu trabajo**: los datos viven en una carpeta fija de tu usuario, y cada proyecto guarda una copia
   oculta `.ondari` en su propia carpeta (fuera de Git). **Continuar en Claude Code / Codex** abre una terminal que
@@ -58,20 +59,23 @@ empresa, **Claude Code** y **Codex**, con la sesión de tus propias cuentas de C
 
 **Desde cualquier lugar**
 - **Tu teléfono**: usa Ondari desde Android o iPhone mientras tu computadora trabaja en casa, instalado desde el
-  navegador como una app, con notificaciones. Ver [Teléfono](docs/phone.md).
+  navegador como una app, con notificaciones. Una clave de recuperación devuelve el acceso si el teléfono pierde la
+  vinculación, y una pantalla clara dice qué revisar cuando no llega a tu computadora. Ver [Teléfono](docs/phone.md).
 - **Invitados**: comparte una mesa o todo un proyecto con un enlace privado, por una hora, un día, una semana o de
   forma permanente. Los invitados empiezan en **solo lectura**; tú apruebas si pueden participar o ver los archivos,
   y las IA solo les responden cuando tú lo indicas. Quien tenga Ondari lo sigue en **Compartido conmigo**, con una
   copia para leer sin conexión si lo permites. Ver [Invitados](docs/guests.md).
 - **Conexiones**: abres cada forma de entrar a mano (Tailscale, misma Wi-Fi, otras redes privadas, o una dirección
-  pública con Cloudflare, ngrok o una que configures tú, como Tailscale Funnel), por separado para tus dispositivos
+  pública con Tailscale Funnel, Cloudflare, ngrok o una que configures tú), por separado para tus dispositivos
   y para invitados, con cierre automático opcional.
 
 **Y además**
-- **Importa** exportaciones de ChatGPT y Claude, proyectos de otro Ondari o cualquier carpeta existente.
+- **Importa** exportaciones de ChatGPT y Claude, proyectos de otro Ondari (o Round Table) o cualquier carpeta existente.
 - **Más IA**: Google Gemini (tu cuenta de Google con Antigravity, o una clave de API), modelos locales gratis
   (Ollama, LM Studio) y servicios de API (OpenRouter, Mistral, Groq, DeepSeek, xAI, cualquier API compatible con OpenAI).
 - **Español / English**, claro / oscuro, según tu sistema por defecto.
+- **Aviso de actualizaciones** cuando sale una versión nueva, y un `Ondari.exe` para Windows compilado y probado por
+  GitHub en cada versión.
 
 ## Cómo usa tus suscripciones
 
@@ -139,7 +143,7 @@ de otras personas (pacientes, clientes) en mensajes o archivos de conocimiento.
 
 ## Documentación
 
-- [Guía de uso](docs/user-guide.md): proyectos, modos, orden de turnos, edición, Git, imágenes, documentos, configuración
+- [Guía de uso](docs/user-guide.md): proyectos, modos, orden de turnos, edición, Git, imágenes, documentos, Compartido conmigo, configuración
 - [Teléfono](docs/phone.md) · [Invitados](docs/guests.md) · [Solución de problemas](docs/troubleshooting.md)
 - [Arquitectura](docs/architecture.md) · [Traducciones](docs/translations.md) · [Hoja de ruta](ROADMAP.md)
 - [Cambios](CHANGELOG.md) · [Cómo contribuir](CONTRIBUTING.md) · [Código de conducta](CODE_OF_CONDUCT.md)

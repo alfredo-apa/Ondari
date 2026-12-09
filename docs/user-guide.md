@@ -19,13 +19,16 @@
 15. [Importing](#importing)
 16. [Seats: adding more AIs](#seats-adding-more-ais)
 17. [Phone, guests and connections](#phone-guests-and-connections)
-18. [Saving your usage limits](#saving-your-usage-limits)
-19. [Autosave and where your data lives](#autosave-and-where-your-data-lives)
+18. [Shared with me](#shared-with-me)
+19. [Saving your usage limits](#saving-your-usage-limits)
+20. [Autosave and where your data lives](#autosave-and-where-your-data-lives)
+21. [Updating](#updating)
 
 ## Setup
 
-See [Install](../README.md#install-windows) in the README. In short: Python, Node.js and Git, then the two
-command-line tools signed in with your own accounts, then `Ondari.bat`.
+See [Install](../README.md#install-windows) in the README. In short: Node.js and Git, then the two command-line tools
+signed in with your own accounts, then `Ondari.exe` from the Releases page (or `Ondari.bat` from the source, with
+Python).
 
 **Settings** (the sliders icon) checks the tools. A ✓ means installed; Codex also shows whether you're signed in.
 If a seat later says it isn't signed in, run `claude` or `codex login` once in a normal PowerShell window.
@@ -66,6 +69,7 @@ The right panel is the project's **Overview**:
   proposal you accept or cancel.
 - **Decisions**: every answer you gave to the AIs' questions.
 - **Code** and **📁 Where it's saved**: quick Commit and Pull, and the project's folders with **Open** buttons.
+- **Share project** (top of the Overview): invite someone to the whole project. See [Guests](guests.md).
 
 The AIs see the overview, your tasks and your decisions in every round.
 
@@ -249,9 +253,24 @@ Each API seat stores its own key on your computer. **↻** lists the models a se
 - **[Guests](guests.md)**: share a round table or a whole project through a private link, for a while or
   permanently. Guests with Ondari follow it under **Shared with me**, with a saved copy if you allow it.
 - **🔌 Connections** (Settings): one place to open and close each way in, separately for your devices and for guests:
-  Tailscale, same Wi-Fi, other private networks, extra address ranges, and a public address (Cloudflare quick
-  tunnel, Cloudflare with your domain, ngrok, or one you set up yourself, such as Tailscale Funnel) that can close
+  Tailscale, same Wi-Fi, other private networks, extra address ranges, and a public address (Tailscale Funnel for
+  guests, Cloudflare quick tunnel, Cloudflare with your domain, ngrok, or one you set up yourself) that can close
   itself after a set time.
+- When the connection to your computer drops (phone or browser tab), a banner says what to check and Ondari keeps
+  trying by itself.
+
+## Shared with me
+
+When someone shares a project or a round table with you and you have Ondari, you can follow it from your own app
+instead of the browser: **Shared with me → Add an invite link** in the sidebar, and paste the link.
+
+- A dot shows the connection: 🟢 connected, ⚪ no connection (their computer is off or unreachable), 🔴 the invite
+  was revoked or expired.
+- Pick a table at the top when they shared the whole project. Write to it if they let you participate; otherwise ask
+  with **Ask to participate** or **Ask to see project files**.
+- If they allowed it, a copy is kept on your computer, so you can still read it with **No connection**. If they take
+  that back, revoke the link or it expires, the copy is deleted.
+- **✕** removes it from your list, with its copy.
 
 ## Saving your usage limits
 
@@ -277,5 +296,15 @@ Everything else lives in one per-user folder, outside the program folder, so upd
 | macOS | `~/Library/Application Support/Ondari` |
 | Linux | `~/.local/share/Ondari` |
 
-It contains `settings.json` (including any API keys and paired devices, in plain text), `guests.json`,
-`projects\…` and `repos\…`. Back it up; don't share it.
+It contains `settings.json` (including any API keys, in plain text), `guests.json`, `shared.json` and `shared\…`
+(projects shared with you, and their saved copies), `projects\…`, `repos\…` and `ondari.log`. Back it up; don't
+share it.
+
+If you used Ondari when it was called Round Table, its old folder (`%LOCALAPPDATA%\RoundTable`) was copied here on the
+first start and kept as a backup. You can delete it once everything is in Ondari.
+
+## Updating
+
+Ondari tells you when a new version is on GitHub (Settings → *Tell me when a new version is out*, or **Check now**).
+Download `Ondari.exe` from the release and replace the old one, or unzip the new source over the old folder. Your
+projects aren't touched. What changed in each version is in the [changelog](../CHANGELOG.md).

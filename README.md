@@ -47,8 +47,8 @@ It runs on the **subscriptions you already have**. Ondari drives each company's 
   *Edit + run build & tests* (with the commands you allow). They never commit.
 - **Commit from the app**: pick files, see diffs, write the message or let an AI suggest it, and optionally push.
 - **Images and documents**: paste or drop screenshots, PDFs, Word, Excel and PowerPoint files. The AIs see the
-  images and read the documents, and you choose whether each one goes into the project. **🎨** asks an AI to create
-  an image.
+  images and read the documents, and you choose whether each one goes into the project. PDFs open in a preview, and
+  project images an AI mentions show as thumbnails. **🎨** asks an AI to create an image.
 - **AIs on or off** per project or per round table: a project, or just one table, can be for people only.
 - **Never lose work**: data lives in a fixed per-user folder, and each project autosaves a hidden `.ondari`
   copy in its own folder (left out of Git). **Continue in Claude Code / Codex** opens a terminal that picks up
@@ -56,7 +56,8 @@ It runs on the **subscriptions you already have**. Ondari drives each company's 
 
 **From anywhere**
 - **Your phone**: use Ondari from Android or iPhone while your computer works at home, installed from the
-  browser like an app, with notifications. See [Phone](docs/phone.md).
+  browser like an app, with notifications. A recovery key gets a phone back in if it loses its pairing, and a clear
+  screen says what to check when it can't reach your computer. See [Phone](docs/phone.md).
 - **Guests**: share a round table or a whole project through a private link, for an hour, a day, a week or
   permanently. Guests start **read-only**; you approve if they can take part or see project files, and the AIs only
   answer them when you say so. Guests who have Ondari follow it under **Shared with me**, with a copy they can read
@@ -70,6 +71,7 @@ It runs on the **subscriptions you already have**. Ondari drives each company's 
 - **More AIs**: Google Gemini (your Google account through Antigravity, or an API key), free local models (Ollama,
   LM Studio) and API services (OpenRouter, Mistral, Groq, DeepSeek, xAI, any OpenAI-compatible API).
 - **English / Español**, light / dark, following your system by default.
+- **Update notice** when a new version is out, and a Windows `Ondari.exe` built and tested by GitHub for each release.
 
 ## How it uses your subscriptions
 
@@ -136,7 +138,7 @@ personal data (patients, customers) in prompts or knowledge files.
 
 ## Documentation
 
-- [User guide](docs/user-guide.md): projects, modes, turn order, editing, Git, images, documents, settings
+- [User guide](docs/user-guide.md): projects, modes, turn order, editing, Git, images, documents, Shared with me, settings
 - [Phone](docs/phone.md) · [Guests](docs/guests.md) · [Troubleshooting](docs/troubleshooting.md)
 - [Architecture](docs/architecture.md) · [Translations](docs/translations.md) · [Roadmap](ROADMAP.md)
 - [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md)

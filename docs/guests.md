@@ -82,6 +82,8 @@ participate, and ask for permissions the same way.
 
 Their Ondari connects to the same guest address as a browser would (Funnel, Tailscale, same Wi-Fi…).
 
+<p align="center"><img src="images/screenshot-shared.png" width="720" alt="Shared with me in a guest's Ondari, with no connection, showing the saved copy"></p>
+
 ## Things to keep in mind
 
 - **Your plans pay for every answer.** Claude and ChatGPT reply through your own accounts, which is why the AIs

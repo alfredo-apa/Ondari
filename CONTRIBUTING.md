@@ -29,14 +29,22 @@ ONDARI_DATA=/tmp/rt-data python server.py  # throwaway data folder
 ```
 
 On Windows PowerShell, set variables with `$env:ONDARI_MOCK=1` before the command.
+
+Run the tests before opening a pull request:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+GitHub runs them on Windows and Linux for every push and pull request. Add a test for what you fix or add.
 See [docs/architecture.md](docs/architecture.md) for how the pieces fit together.
 
 ## Pull requests
 
-- One topic per pull request, with a short description of what changed and why.
+- One topic per pull request, with a short description of what changed and why, and passing tests.
 - Add any new interface text in English, and its Spanish version in `static/i18n.js`.
 - Check both themes and both languages for UI changes, and include a screenshot.
-- Update `CHANGELOG.md` under **[Unreleased]**.
+- Update `CHANGELOG.md` under **[Unreleased]**; each release gets its own section.
 - Security-sensitive changes (the guest or phone ports, connections and tunnels, file access, or command execution)
   need a note explaining
   how they keep the rules in [SECURITY.md](SECURITY.md).
