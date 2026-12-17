@@ -7,18 +7,48 @@ or their own Ondari if they have it.
 
 ## What guests can and can't do
 
-| | Read-only guest | Participant |
-|---|---|---|
-| See the shared round table (or every table of a shared project), live | ✓ | ✓ |
-| Read the project's **Summary for guests** | ✓ | ✓ |
-| Write messages | | ✓ |
-| Read the project's knowledge files | only if you allow it | only if you allow it |
-| Make the AIs answer | never; you press **Let the table answer** | never; you press **Let the table answer** |
-| Trigger file edits | never | never |
-| See your settings, other projects, other round tables, file paths, or the computer | never | never |
+Each guest has one of three roles. You choose it when you invite them and can change it at any time in **Share**.
+
+| | Viewer | Participant | Teammate |
+|---|---|---|---|
+| See the shared round table (or every table of a shared project), live | ✓ | ✓ | ✓ |
+| Read the project's **Summary for guests** | ✓ | ✓ | ✓ |
+| Write messages | | ✓ | ✓ |
+| Read the project's knowledge files | only if you allow it | only if you allow it | only if you allow it |
+| Make the AIs answer | never; you press **Let the table answer** | never; you press **Let the table answer** | ✓ **Ask the table**, up to a daily limit you set |
+| Trigger file edits | never | never | only if you tick **Their rounds may edit code** |
+| Get tasks from the AIs, and tick them off | | | ✓ |
+| See the code (read-only), with changes and history | | | ✓ |
+| Leave a note for another table | | | ✓ (only tables they can see) |
+| Commit or push | never | never | never: they **Ask to commit**, you commit |
+| See your settings, other projects, file paths, secrets files, or the computer | never | never | never |
 
 Guests ask with **Ask to participate** and **Ask to see project files**. You get a banner with **Approve / Deny**,
 and you can change both permissions, or **Revoke** the link, at any time from **Share**.
+
+## Teammates
+
+A teammate works on the project with you and the AIs, almost like a second you, but your computer stays in charge.
+
+- **Ask the table** starts a round with the AIs (round table, quick answer, debate, team up or independent). They
+  see who started it and can **Stop** it. Each teammate has a **Rounds per day** limit (20 by default), because
+  their rounds use *your* Claude and ChatGPT plans.
+- **Their role** (for example *QA* or *backend*) tells the AIs who they are. The AIs can give tasks to a teammate by
+  name; those tasks appear under **Your tasks** on their side and in the Overview on yours, marked with their name.
+  A teammate can only tick off their own tasks.
+- **Their rounds may edit code** (off by default): when they start a round and tick *Let them edit files*, the AIs
+  can edit your code folders with the same rules as your own rounds. Off, their rounds are read-only.
+- **Code** opens a read-only view of your code folders: **Files**, **Changes** (with diffs) and **History** (each
+  commit). Hidden files and folders such as `.git` and `.env`, and `node_modules`, `bin`, `obj` and similar, never
+  appear.
+- **Ask to commit** sends you a commit request with a message. It appears under **Commit requests** in your Overview;
+  **Review & commit** opens the commit window with their message, and the commit records them with a
+  `Requested-by:` line. Only you commit and push.
+- **Note to another table** works as described in the [user guide](user-guide.md#notes-between-tables).
+
+<p align="center"><img src="images/screenshot-teammate-code.png" width="720" alt="A teammate's read-only code view, showing an uncommitted change"></p>
+
+Give a teammate a **Permanent** invite for a long project, and **Revoke** it when the work is done.
 
 ## How to invite someone
 
@@ -29,6 +59,8 @@ and you can change both permissions, or **Revoke** the link, at any time from **
      they pick the table they're reading).
    - **For how long**: *1 hour*, *1 day*, *1 week* (the link stops working by itself), or *Permanent* (until you
      revoke it). You can change it later, or give access again to an expired guest.
+   - **What they can do**: *Viewer*, *Participant* or *Teammate* (see above). For a teammate, the Share window then
+     shows **Their role**, **Rounds per day** and **Their rounds may edit code**.
    - **Let them keep a copy in their Ondari app**: see [Guests who have Ondari](#guests-who-have-ondari).
 
    Then **Create link**.

@@ -21,8 +21,16 @@ loopback addresses. It serves only the shared round table, through an unguessabl
 It has no route to settings, other projects, other round tables, file paths, or the host API. The guest page may
 only talk to its own server (strict Content-Security-Policy). A guest can't make a line look like it came from you
 (typed `[User]:` lines are marked as quoted for the AIs) and can't close your tasks.
-Knowledge files are hidden until the host approves, guests can't make the AIs answer, and a guest message
-can never trigger file edits. Messages are length- and rate-limited.
+Knowledge files are hidden until the host approves, viewers and participants can't make the AIs answer, and their
+messages can never trigger file edits. Messages are length- and rate-limited.
+
+**Teammates get more, but never the keys.**
+A teammate (a guest role you choose) can start rounds, up to a daily limit you set. Those rounds are read-only unless
+you tick **Their rounds may edit code** for that teammate. They can read your linked code folders, but only inside
+those folders: hidden files and folders (`.git`, `.env`…) and dependency/build folders are never listed or served,
+paths can't leave the folder, and commit views leave out `.env*` files. They can't commit, push, change settings
+or permissions, or see other projects. They can only *ask* you to commit, and the commit records who asked. A note
+sent by an AI never starts a round in another table, so tables can't trigger each other in a loop.
 
 **Guest links can be limited in time and scope.**
 An invite covers one round table or one project, never more, and can expire by itself (1 hour, 1 day, 1 week). A

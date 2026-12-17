@@ -9,6 +9,7 @@
 <meta name="theme-color" content="#12131c">
 <link rel="apple-touch-icon" href="/icons/app-192.png">
 <script src="/i18n.js"></script>
+<script src="/teammate.js"></script>
 <style>
 :root{
   --bg:#f5f6fb; --panel:#ffffff; --ink:#1b1d2e; --muted:#676b85; --line:#e2e4f0;
@@ -191,6 +192,7 @@ a.btnlike{display:inline-block;text-decoration:none;border-radius:8px;padding:6p
 .refimg img{display:block;width:100%;height:96px;object-fit:cover}.refimg figcaption{font-size:11px;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.8}
 .seatbadge{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;color:#fff;font-size:10px;font-weight:700;margin-right:4px}
 #sharedTop .bar{border-bottom:1px solid var(--line)}
+.msg.note .bubble{border-left-color:#e0a43a;border-left-style:solid;background:rgba(224,164,58,.07)}
 </style>
 </head>
 <body>
@@ -220,6 +222,7 @@ a.btnlike{display:inline-block;text-decoration:none;border-radius:8px;padding:6p
       <button class="small local-only ai-only" onclick="continueIn('codex')" title="Open this round table in Codex, in a terminal, with all its context">↗ Codex</button>
       <button class="small" onclick="exportSession()"><img class="ic sm" src="/icons/export.png" alt="">Export .md</button>
       <button class="small" onclick="openShare()"><img class="ic sm" src="/icons/team.png" alt="">Share</button>
+      <button class="small" onclick="openNote()" title="Leave a note for another round table of this project">📨 Note</button>
       <button class="small" onclick="deleteSession()">Delete</button>
     </div>
     <div id="banner"></div>
@@ -707,8 +710,9 @@ async function sharedPoll(){
   }
   const was = sh.data; sh.data = d;
   if(d.entry){ const L = state.sharedList||[]; const i = L.findIndex(x=>x.id===sh.id); if(i>=0 && (L[i].status!==d.entry.status || L[i].project!==d.entry.project)){ L[i] = d.entry; renderNav(); } }
-  const typing = document.activeElement && document.activeElement.id==="shInput";
-  if(!was || (d.messages||[]).length || !!was.offline !== !!d.offline || JSON.stringify(was.guest)!==JSON.stringify(d.guest) || JSON.stringify(was.tables)!==JSON.stringify(d.tables)) renderShared(typing);
+  const typing = document.activeElement && (document.activeElement.id==="shInput" || /^tm/.test(document.activeElement.id||""));
+  const tmSig = x => JSON.stringify([x.teammate, x.run, x.tasks, x.commit_requests]);
+  if(!was || (d.messages||[]).length || !!was.offline !== !!d.offline || JSON.stringify(was.guest)!==JSON.stringify(d.guest) || JSON.stringify(was.tables)!==JSON.stringify(d.tables) || tmSig(was)!==tmSig(d)) renderShared(typing && !(tmSig(was)!==tmSig(d) && document.activeElement.id!=="shInput"));
   if(!d.revoked) sh.timer = setTimeout(sharedPoll, d.offline ? 15000 : 3000);
 }
 function sharedPick(id){ const sh = state.shared; sh.table = id; sh.msgs = []; sh.since = 0; sh.total = 0; sh.data = null; $("msgs").innerHTML = `<div class="empty">${tr("Loading…")}</div>`; sharedPoll(); }
@@ -721,29 +725,35 @@ function renderShared(keepFoot){
   if(!sh.data) status = `<span class="hint">${tr("Connecting…")}</span>`;
   else if(d.revoked) status = `<span class="bad">🔴 ${tr("This invite isn't valid anymore (revoked or expired). Its saved copy was deleted.")}</span> <button class="small" onclick="removeShared('${sh.id}')">${tr("Remove from my list")}</button>`;
   else if(d.offline) status = `<span style="color:#e0a43a">📡 <b>${tr("No connection")}</b></span> <span class="hint">${tr("to")} ${esc(host||tr("their computer"))}. ${d.copy_at ? tr("Showing the copy saved")+" "+when(d.copy_at)+"." : tr("They haven't allowed keeping a copy, so there's nothing to show until it's back.")} ${tr("Trying again…")}</span>`;
-  else status = `<span>🟢 ${tr("Connected")}</span> <span class="hint">· ${d.guest.role==="participant"?tr("you can participate"):tr("read-only")}${d.guest.expires?" · "+tr("until")+" "+when(d.guest.expires):""}${d.guest.allow_copy?" · "+tr("a copy is kept here"):""}</span>`;
+  else status = `<span>🟢 ${tr("Connected")}</span> <span class="hint">· ${d.guest.role==="teammate"?tr("teammate")+(d.teammate&&d.teammate.team_role?" ("+esc(d.teammate.team_role)+")":""):d.guest.role==="participant"?tr("you can participate"):tr("read-only")}${d.guest.expires?" · "+tr("until")+" "+when(d.guest.expires):""}${d.guest.allow_copy?" · "+tr("a copy is kept here"):""}</span>`;
   const tables = d.tables || [];
   $("sharedTop").innerHTML = `<div class="bar" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
     <div class="grow" style="min-width:200px"><b class="notr">${esc(proj)}</b> <span class="hint notr">${host?"· "+tr("shared by")+" "+esc(host):""}</span><div style="font-size:13px;margin-top:2px">${status}</div></div>
     ${tables.length>1?`<select onchange="sharedPick(this.value)" style="width:auto;max-width:280px">${tables.map(t=>`<option value="${esc(t.id)}" ${t.id===d.table?"selected":""}>${esc(t.title)}</option>`).join("")}</select>`:tables.length?`<span class="hint notr">💬 ${esc(tables[0].title)}</span>`:""}
     <button class="small ghost" onclick="removeShared('${sh.id}')" title="${tr("Remove from my list")}">✕</button></div>`;
   const atBottom = $("msgs").scrollHeight - $("msgs").scrollTop - $("msgs").clientHeight < 80;
-  $("msgs").innerHTML = sh.msgs.length ? sh.msgs.map(m=>`<div class="msg ${m.kind==="host"?"user":m.kind==="guest"?"guest":""}" style="--c:${esc(m.color||"#888")}">
-      <div class="who notr">${m.kind==="seat"?`<span class="seatbadge" style="background:${esc(m.color||"#888")}">${esc((m.name||"?")[0])}</span>`:""}${esc(m.name)} <span class="meta">${m.kind==="host"?tr("host"):m.kind==="guest"?tr("guest"):""}${m.tag?" · "+esc(tr(m.tag)):""}</span></div>
+  $("msgs").innerHTML = sh.msgs.length ? sh.msgs.map(m=>`<div class="msg ${m.kind==="host"?"user":m.kind==="guest"?"guest":m.kind==="note"?"note":""}" style="--c:${esc(m.color||"#888")}">
+      <div class="who notr">${m.kind==="seat"?`<span class="seatbadge" style="background:${esc(m.color||"#888")}">${esc((m.name||"?")[0])}</span>`:""}${esc(m.name)} <span class="meta">${m.kind==="host"?tr("host"):m.kind==="guest"?tr(m.teammate?"teammate":"guest"):""}${m.tag?" · "+esc(tr(m.tag)):""}</span></div>
       <div class="bubble">${md(m.content)}</div></div>`).join("")
     : `<div class="empty">${sh.data ? (d.revoked||(!d.copy_at&&d.offline) ? "" : tr("Nothing here yet. New messages appear automatically.")) : tr("Loading…")}</div>`;
   if(atBottom || !sh.rendered){ $("msgs").scrollTop = $("msgs").scrollHeight; sh.rendered = true; }
-  if(keepFoot && $("shInput")) return;
+  if(keepFoot && $("shInput")){
+    const tp = document.getElementById("shTeam"); if(tp && d.teammate && !d.offline && !/^tm/.test((document.activeElement||{}).id||"")) tp.innerHTML = Teammate.panelHTML(d);
+    return;
+  }
   let f = "";
   const g = d.guest || {}, online = sh.data && !d.offline;
-  if(online && g.role === "participant") f += `<textarea id="shInput" placeholder="${tr("Write to the table… (Ctrl+Enter to send)")}"></textarea>
-    <div class="row" style="margin-top:6px"><span class="hint grow">${esc(host||tr("The host"))} ${tr("decides when the AIs answer.")}</span><button class="primary" onclick="sharedSend(this)">${tr("Send")}</button></div>`;
+  if(online && (g.role === "participant" || g.role === "teammate")) f += `<textarea id="shInput" placeholder="${tr("Write to the table… (Ctrl+Enter to send)")}"></textarea>
+    <div class="row" style="margin-top:6px"><span class="hint grow">${g.role==="teammate"?tr("Send your message, then use Ask the table below."):esc(host||tr("The host"))+" "+tr("decides when the AIs answer.")}</span><button class="primary" onclick="sharedSend(this)">${tr("Send")}</button></div>
+    ${g.role==="teammate"?`<div id="shTeam">${Teammate.panelHTML(d)}</div>`:""}`;
   else if(online) f += `<div class="row"><span class="hint grow">${tr("You're viewing this. New messages appear automatically.")}</span><button class="small" ${g.requests&&g.requests.participate?"disabled":""} onclick="sharedAsk('participate')">${g.requests&&g.requests.participate?tr("Waiting for approval…"):tr("Ask to participate")}</button></div>`;
   const files = d.knowledge || [];
   if(online && !g.knowledge_ok) f += `<div class="row" style="margin-top:6px"><span class="hint grow">${tr("Project files are private.")}</span><button class="small" ${g.requests&&g.requests.knowledge?"disabled":""} onclick="sharedAsk('knowledge')">${g.requests&&g.requests.knowledge?tr("Waiting for approval…"):tr("Ask to see project files")}</button></div>`;
   if(files.length) f += `<div class="row wrap" style="margin-top:6px"><span class="hint">${tr("Project files:")}</span>${files.map(n=>`<button class="small notr" onclick="sharedFile('${encodeURIComponent(n)}')">${esc(n)}</button>`).join("")}</div>`;
   $("sharedFoot").innerHTML = f; $("sharedFoot").style.display = f ? "" : "none";
 }
+Teammate.setup({call: (m, p, b) => api(m, `shared/${state.shared.id}/${p}`, b), table: () => state.shared ? (state.shared.table || (state.shared.data||{}).table || "") : "",
+                refresh: () => { const sh = state.shared; if(!sh) return; clearTimeout(sh.timer); sharedPoll(); }});
 async function sharedSend(btn){
   const t = ($("shInput").value||"").trim(); if(!t) return; btn.disabled = true;
   try{ await api("POST",`shared/${state.shared.id}/message`,{content:t, table:state.shared.table}); $("shInput").value = ""; sharedPoll(); }catch(e){ fail(e); }
@@ -763,12 +773,13 @@ async function removeShared(id){
 }
 document.addEventListener("keydown", e => { if(e.key==="Enter" && (e.ctrlKey||e.metaKey) && document.activeElement && document.activeElement.id==="shInput"){ const b = $("sharedFoot").querySelector("button.primary"); if(b) sharedSend(b); } });
 function msgHTML(m){
-  if(m.role==="guest") return `<div class="msg guest"><div class="who"><img class="ic sm" src="/icons/team.png" alt="">${esc(m.name)} <span class="badge">guest</span><span class="tools"><button class="small ghost" onclick="saveToKnowledge('${m.id}')">Save to project</button><button class="small ghost" onclick="delMsg('${m.id}')">✕</button></span></div><div class="bubble">${md(m.content)}${imagesHTML(m)}</div></div>`;
+  if(m.role==="note") return `<div class="msg note"><div class="who">📨 ${tr("Note from")} <a href="#" class="notr" onclick="openSession('${esc(m.from)}');return false">«${esc(m.from_title||"?")}»</a> <span class="meta">${tr("by")} <span class="notr">${m.by_kind==="user"?tr("you"):esc(m.name||"")}</span></span><span class="tools"><button class="small ghost" onclick="delMsg('${m.id}')">✕</button></span></div><div class="bubble">${md(m.content)}</div></div>`;
+  if(m.role==="guest") return `<div class="msg guest"><div class="who"><img class="ic sm" src="/icons/team.png" alt="">${esc(m.name)} <span class="badge">${tr(m.teammate||isTeammate(m.guest_id)?"teammate":"guest")}</span><span class="tools"><button class="small ghost" onclick="saveToKnowledge('${m.id}')">Save to project</button><button class="small ghost" onclick="delMsg('${m.id}')">✕</button></span></div><div class="bubble">${md(m.content)}${imagesHTML(m)}</div></div>`;
   if(m.role==="user") return `<div class="msg user"><div class="who">You${userRole()?` <span class="meta notr">· ${esc(tr(userRole()))}</span>`:""}<span class="tools"><button class="small ghost" onclick="saveToKnowledge('${m.id}')">Save to project</button><button class="small ghost" onclick="delMsg('${m.id}')">✕</button></span></div><div class="bubble">${m.content?md(m.content):""}${imagesHTML(m)}${docsHTML(m)}</div></div>`;
   const s = seat(m.seat_id);
   return `<div class="msg" style="--c:${s.color}"><div class="who">${seatIcon(s)}${esc(m.name||s.name)}<span class="meta">${esc(m.model||"")}${m.tag?" · "+esc(tr(m.tag)):""}</span>${accessBadge(m)}
     <span class="tools"><button class="small ghost" onclick="copyMsg('${m.id}')">Copy</button><button class="small ghost" onclick="saveToKnowledge('${m.id}')">Save to project</button><button class="small ghost" onclick="delMsg('${m.id}')">✕</button></span></div>
-    <div class="bubble">${md(m.content)}${imagesHTML(m)}${refImagesHTML(m)}${m.tasks&&m.tasks.length?`<div class="qcard" style="margin-top:8px"><b>📋 ${tr("Tasks for you")}</b> <span class="hint">${tr("(added to Your tasks in the Overview)")}</span>${m.tasks.map(t=>`<div>• ${esc(t.task)}${t.why?` <span class="hint">— ${esc(t.why)}</span>`:""}</div>`).join("")}</div>`:""}${m.tasks_done&&m.tasks_done.length?`<div class="qcard" style="margin-top:8px"><b>✅ ${tr("Closed in Your tasks")}</b>${m.tasks_done.map(t=>`<div>• <s>${esc(t.task)}</s>${t.status==="dropped"?` <span class="hint">(${tr("dropped")})</span>`:""}${t.note?` <span class="hint">— ${esc(t.note)}</span>`:""}</div>`).join("")}</div>`:""}</div>${questionsHTML(m)}${m.tag==="quick answer" && state.session.messages[state.session.messages.length-1]===m ? `<div class="row" style="margin-top:4px"><button class="small ghost" onclick="askWholeTable()">${tr("Ask the whole table")}</button></div>` : ""}</div>`;
+    <div class="bubble">${md(m.content)}${imagesHTML(m)}${refImagesHTML(m)}${m.tasks&&m.tasks.length?`<div class="qcard" style="margin-top:8px"><b>📋 ${tr("Tasks")}</b> <span class="hint">${tr("(added to the tasks in the Overview)")}</span>${m.tasks.map(t=>`<div>• ${t.for?`<b class="notr">${esc(t.for)}:</b> `:""}${esc(t.task)}${t.why?` <span class="hint">— ${esc(t.why)}</span>`:""}</div>`).join("")}</div>`:""}${m.notes_sent&&m.notes_sent.length?`<div class="hint" style="margin-top:6px">${m.notes_sent.map(n=>`📨 ${tr("Left a note for")} <a href="#" class="notr" onclick="openSession('${esc(n.to)}');return false">«${esc(n.to_title)}»</a>`).join("<br>")}</div>`:""}${m.tasks_done&&m.tasks_done.length?`<div class="qcard" style="margin-top:8px"><b>✅ ${tr("Closed in Your tasks")}</b>${m.tasks_done.map(t=>`<div>• <s>${esc(t.task)}</s>${t.status==="dropped"?` <span class="hint">(${tr("dropped")})</span>`:""}${t.note?` <span class="hint">— ${esc(t.note)}</span>`:""}</div>`).join("")}</div>`:""}</div>${questionsHTML(m)}${m.tag==="quick answer" && state.session.messages[state.session.messages.length-1]===m ? `<div class="row" style="margin-top:4px"><button class="small ghost" onclick="askWholeTable()">${tr("Ask the whole table")}</button></div>` : ""}</div>`;
 }
 function accessBadge(m){
   if(!m.access || !PERM[m.access]) return "";
@@ -857,10 +868,61 @@ function quickCode(){
 const ST = {planned:"Planned", in_progress:"In progress", done:"Done"};
 const ROLE_PRESETS = ["Project manager","Product owner","Developer","Designer","Tester","Domain expert","Learner"];
 function userRole(){ return ((state.project?.roles||{}).user || state.settings.user_role || "").trim(); }
+function isTeammate(gid){ return (state.guestsHere||[]).some(g=>g.id===gid && g.role==="teammate"); }
+function commitReqHTML(){
+  const rs = ((state.project.overview||{}).commit_requests||[]).filter(c=>c.status==="open");
+  if(!rs.length) return "";
+  return `<h3>✅ ${tr("Commit requests")} <span class="hint">${rs.length}</span></h3>` + rs.map(c=>`<div class="gcard"><div><b class="notr">${esc(c.by)}</b>: <span class="notr">${esc(c.message)}</span></div>${c.note?`<div class="hint notr">${esc(c.note)}</div>`:""}
+    <div class="row" style="margin-top:4px"><span class="hint grow">${new Date(c.at*1000).toLocaleString()}</span><button class="small" onclick="setCommitReq('${c.id}','dismissed')">${tr("Dismiss")}</button><button class="small primary" onclick="commitForRequest('${c.id}')">${tr("Review & commit")}</button></div></div>`).join("");
+}
+async function setCommitReq(id, status){ await api("PUT",`projects/${state.project.id}/commit-requests/${id}`,{status}).catch(fail); refreshProject(); }
+async function commitForRequest(id){
+  const c = ((state.project.overview||{}).commit_requests||[]).find(x=>x.id===id); if(!c) return;
+  window._commitReq = [id];
+  await openCommit(0);
+  if($("cmMsg")) $("cmMsg").value = c.message;
+  if($("cmPlan")) $("cmPlan").innerHTML = `<p class="hint">${tr("Requested by")} <b class="notr">${esc(c.by)}</b>. ${tr("Their name is recorded in the commit.")}</p>`;
+}
+function boardHTML(){
+  const ns = (state.project.notes||[]).filter(n=>n && typeof n==="object" && !n.done).slice(-12).reverse();
+  if(!ns.length) return "";
+  return `<h3>📨 ${tr("Notes between tables")} <span class="hint">${ns.length} ${tr("open")}</span></h3>` + ns.map(n=>`<div class="feat"><input type="checkbox" style="width:auto" title="${tr("Mark as handled")}" onchange="setNote('${n.id}',true)">
+    <span class="n"><span class="hint notr">«${esc(n.from_title||"?")}» → </span><a href="#" class="notr" onclick="openSession('${esc(n.to)}');return false">«${esc(n.to_title)}»</a>: <span class="notr">${esc(n.text.length>140?n.text.slice(0,140)+"…":n.text)}</span> <span class="hint">· ${n.by_kind==="user"?tr("you"):esc(n.by)}</span></span></div>`).join("");
+}
+async function setNote(id, done){ await api("PUT",`projects/${state.project.id}/notes/${id}`,{done}).catch(fail); refreshProject(); }
+async function openNote(){
+  if(!state.session) return;
+  const tables = (state.sessions||[]).filter(x=>x.id!==state.session.id);
+  if(!tables.length) return toast(tr("This project has only one round table."));
+  modal(`<h2>📨 ${tr("Note to another table")}</h2>
+    <p class="hint">${tr("It appears in that table as a note from this one, and its AIs read it in their next round. The AIs can also leave notes for other tables when something matters to them.")}</p>
+    <label>${tr("To")}</label><select id="ntTo">${tables.map(x=>`<option value="${esc(x.id)}">${esc(x.title)}</option>`).join("")}</select>
+    <label>${tr("Note")}</label><textarea id="ntText" rows="4" placeholder="${tr("What should that table know?")}"></textarea>
+    <label class="toggle" style="margin-top:6px"><input type="checkbox" id="ntWake"> ${tr("Ask that table to answer now (read-only)")}</label>
+    <div class="row" style="margin-top:10px"><span class="grow"></span><button onclick="closeModal()">${tr("Cancel")}</button><button class="primary" onclick="sendNote(this)">${tr("Send note")}</button></div>`);
+}
+async function sendNote(btn){
+  const text = $("ntText").value.trim(); if(!text) return;
+  btn.disabled = true;
+  try{ const r = await api("POST",`projects/${state.project.id}/notes`,{from:state.session.id, to:$("ntTo").value, text, wake:$("ntWake").checked});
+    closeModal(); toast(tr("Note sent") + (r.woke&&r.woke.ok?" · "+tr("that table is answering"):"")); refreshProject(); }
+  catch(e){ btn.disabled = false; fail(e); }
+}
+async function backupRepo(btn){
+  let dest = state.project.backup_dir || "";
+  try{ const r = await api("POST","pick-folder",{start:dest}); if(!r.path) return; dest = r.path; }catch(e){ return fail(e); }
+  btn.disabled = true; const label = btn.textContent; btn.textContent = tr("Backing up…");
+  try{ const r = await api("POST",`projects/${state.project.id}/backup`,{dest});
+    toast(r.made.length ? `${tr("Backup saved")}: ${r.made.map(m=>m.file.split(/[\\/]/).pop()).join(", ")}` : tr("Nothing was backed up"));
+    if(r.errors.length) fail(new Error(r.errors.join("\n")));
+    await refreshProject(); renderProjectSettings && renderProjectSettings();
+  }catch(e){ fail(e); }
+  btn.disabled = false; btn.textContent = label;
+}
 function tasksHTML(){
   const ts = (state.project.overview?.user_tasks)||[], open = ts.filter(t=>!t.done), done = ts.filter(t=>t.done).slice(-5).reverse();
-  return `<h3>${tr("Your tasks")} <span class="hint">${userRole()?esc(tr(userRole())):""}${open.length?` · ${open.length} ${tr("open")}`:""}</span></h3>
-    ${open.map(t=>`<div class="feat"><input type="checkbox" style="width:auto" onchange="setTask('${t.id}',{done:true})"><span class="n" title="${esc(t.why||"")}">${esc(t.task)} <span class="hint">· ${esc(t.by||"")}</span></span><button class="small ghost" onclick="delTask('${t.id}')">✕</button></div>`).join("")
+  return `<h3>${tr(ts.some(t=>t.for)?"Tasks":"Your tasks")} <span class="hint">${userRole()?esc(tr(userRole())):""}${open.length?` · ${open.length} ${tr("open")}`:""}</span></h3>
+    ${open.map(t=>`<div class="feat"><input type="checkbox" style="width:auto" onchange="setTask('${t.id}',{done:true})"><span class="n" title="${esc(t.why||"")}">${t.for?`<span class="badge notr">${esc(t.for)}</span> `:""}${esc(t.task)} <span class="hint">· ${esc(t.by||"")}</span></span><button class="small ghost" onclick="delTask('${t.id}')">✕</button></div>`).join("")
       || `<div class="hint">${state.project.ai_off?tr("Things you have to do in this project."):userRole()?tr("When the AIs hand you something to do, it appears here."):tr("Set your role in Settings so the AIs can work with you as a teammate.")}</div>`}
     ${open.length && !state.project.ai_off ? `<div class="row" style="margin:4px 0"><button class="small ghost" id="checkTasksBtn" onclick="checkTasks(this)" title="${tr("An AI reads every round table in this project and ticks off what you've already done")}">${tr("Check my tasks")}</button></div>` : ""}
     ${done.map(t=>`<div class="feat" style="opacity:.6"><input type="checkbox" checked style="width:auto" onchange="setTask('${t.id}',{done:false})" title="${tr("Untick to reopen")}"><span class="n"><s>${esc(t.task)}</s>${t.done_by&&t.done_by!=="You"?` <span class="hint">· ${t.status==="dropped"?tr("dropped by"):tr("closed by")} ${esc(t.done_by)}${t.done_note?` — ${esc(t.done_note)}`:""}</span>`:""}</span></div>`).join("")}
@@ -892,6 +954,8 @@ function _renderOverview(){
       : `<div class="ovsum">${ov.summary ? md(ov.summary) : `<span class="hint">${tr(p.ai_off ? "No summary yet. Write one." : "No summary yet. Write one, or press Refresh with AI.")}</span>`}</div>
          <div class="row" style="margin-top:4px"><button class="small ghost" onclick="state.editingSummary=true;renderSide()">${tr("Edit summary")}</button><span class="grow"></span><button class="small ai-proj" onclick="refreshOverview(this)" title="${tr("A seat reads the project and recent round tables and proposes an update; you review it first")}">${tr("Refresh with AI")}</button></div>`}
     ${tasksHTML()}
+    ${commitReqHTML()}
+    ${boardHTML()}
     <h3>${tr("Features")} <span class="hint">${feats.length ? `<span class="st-done">${counts.done} ${tr("done")}</span> · <span class="st-in_progress">${counts.in_progress} ${tr("in progress")}</span> · ${counts.planned} ${tr("planned")}` : ""}</span></h3>
     ${feats.map((f,i)=>`<div class="feat"><select class="st-${f.status||"planned"}" onchange="setFeat(${i},{status:this.value})">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${k===(f.status||"planned")?"selected":""}>${tr(v)}</option>`).join("")}</select>
       <span class="n"><input value="${esc(f.name)}" title="${esc(f.notes||"")}" onchange="setFeat(${i},{name:this.value})"></span><button class="small ghost" onclick="delFeat(${i})">✕</button></div>`).join("") || `<div class="hint">${tr("No features yet.")}</div>`}
@@ -991,6 +1055,9 @@ function renderProjectSettings(){
       ${f.git?`<button class="small ${f.git.changes.length?"primary":""}" onclick="openCommit(${i})" title="${tr("Review and commit the changes")}">${tr("Commit")}${f.git.changes.length?` (${f.git.changes.length})`:""}</button><button class="small" onclick="lfPull(${i},this)" title="git pull"><img class="ic sm" src="/icons/sync.png" alt="">Pull</button>`:""}<button class="small ghost" onclick="lfDel(${i})" title="Unlink (files stay on disk)">✕</button></div>
       ${f.git?`<div class="hint">⎇ ${esc(f.git.branch)} · ${f.git.changes.length?f.git.changes.length+" uncommitted changes":"clean"} · last: ${esc((f.git.log.split("\n")[0]||"").slice(8,70))}</div>`:""}
       <label>File patterns (empty = common code and doc files)</label><input value="${esc(f.include||"")}" placeholder="*.cs,*.xaml,*.md" onchange="lfSet(${i},'include',this.value)"></div>`).join("")}
+    ${p.linked_folders.some(f=>f.git) ? `<div class="gcard" style="margin-top:8px"><b>💾 ${tr("Back up repo")}</b>
+      <div class="hint">${tr("Saves the whole Git history in one file (a .bundle) in a folder you choose, such as an encrypted drive. Restore with: git clone <file>.bundle")}</div>
+      <div class="row" style="margin-top:6px"><span class="hint grow">${p.last_backup?tr("Last backup")+": "+new Date(p.last_backup*1000).toLocaleString()+(p.backup_dir?` · <span class="notr">${esc(p.backup_dir)}</span>`:""):tr("No backup yet.")}</span><button class="small local-only" onclick="backupRepo(this)">${tr("Back up now…")}</button></div></div>` : ""}
     <label>Connect a GitHub repo (URL or owner/repo)</label>
     <div class="row"><input id="repoNew" placeholder="owner/repo"><button class="small primary" onclick="cloneRepo(this)">Clone</button><button class="small" onclick="browseRepos()" title="List my GitHub repos">Mine</button></div>
     <label>…or link a folder already on this laptop</label>
@@ -1299,8 +1366,8 @@ async function openCommit(i){
   window._cst = r;
   if(!r.changes.length){ $("cmBody").innerHTML = `<p>${tr("Nothing to commit: the working tree is clean.")}</p><div class="row"><span class="grow"></span><button onclick="closeModal()">${tr("Close")}</button></div>`; return; }
   $("cmBody").innerHTML = `<p class="hint notr">⎇ ${esc(r.branch)}${r.remote?" · "+esc(r.remote):""}</p>
-    <div class="row"><label class="toggle" style="color:var(--ink)"><input type="checkbox" checked onchange="document.querySelectorAll('.cmf').forEach(c=>c.checked=this.checked)"> ${r.changes.length} ${tr("changed files")}</label></div>
-    <div class="convlist" style="max-height:30vh">${r.changes.map((c,k)=>`<label><input type="checkbox" class="cmf" value="${esc(c.path)}" checked><span class="badge">${codeLabel(c.code)}</span><span class="grow notr" style="word-break:break-all">${esc(c.path)}</span><a href="#" onclick="showDiff(${k});return false" class="hint">${tr("diff")}</a></label>`).join("")}</div>
+    <div class="row"><label class="toggle" style="color:var(--ink)"><input type="checkbox" checked onchange="document.querySelectorAll('.cmf').forEach(c=>c.checked=this.checked && !looksSecret(c.value))"> ${r.changes.length} ${tr("changed files")}</label></div>
+    <div class="convlist" style="max-height:30vh">${r.changes.map((c,k)=>`<label><input type="checkbox" class="cmf" value="${esc(c.path)}" ${looksSecret(c.path)?"":"checked"}><span class="badge">${codeLabel(c.code)}</span><span class="grow notr" style="word-break:break-all">${esc(c.path)}${looksSecret(c.path)?` <span class="bad" title="${tr("This looks like a file with passwords or keys. It starts unticked; add it to .gitignore.")}">⚠ ${tr("may hold secrets")}</span>`:""}</span><a href="#" onclick="showDiff(${k});return false" class="hint">${tr("diff")}</a></label>`).join("")}</div>
     <div id="cmDiff"></div>
     <label>${tr("Commit message")}</label><textarea id="cmMsg" rows="4" placeholder="${tr("What changed and why")}"></textarea>
     <div class="row wrap" style="margin-top:6px">
@@ -1313,6 +1380,7 @@ async function openCommit(i){
     <p class="hint">${tr("Ondari runs the commit. The AIs only suggest messages; nothing is committed or pushed until you click.")}</p>
     <div class="row"><span class="grow"></span><button onclick="closeModal()">${tr("Close")}</button></div>`;
 }
+function looksSecret(path){ return /(^|[\/])(\.env(\.[^\/]*)?|[^\/]*\.(pem|key|pfx|p12|kdbx|keystore|jks)|id_(rsa|ed25519|ecdsa)[^\/]*|[^\/]*(secret|credential|password)[^\/]*|appsettings\.(production|prod)[^\/]*\.json)$/i.test(path); }
 function selectedFiles(){ return [...document.querySelectorAll(".cmf:checked")].map(c=>c.value); }
 async function showDiff(k){
   const c = window._cst.changes[k];
@@ -1346,7 +1414,8 @@ async function commitPlan(btn){
 async function runCommits(list){
   const push = $("cmPush") && $("cmPush").checked; const done = [];
   for(let k=0;k<list.length;k++){
-    try{ const r = await api("POST",`projects/${state.project.id}/git/commit`,{index:window._ci, files:list[k].files, message:list[k].message, push: push && k===list.length-1});
+    try{ const r = await api("POST",`projects/${state.project.id}/git/commit`,{index:window._ci, files:list[k].files, message:list[k].message, push: push && k===list.length-1, requests: k===0 ? (window._commitReq||[]) : []});
+      if(k===0) window._commitReq = [];
       done.push(r.output); if(r.push_error) toast(tr("Committed, but the push failed: ") + r.push_error.slice(0,160)); else if(r.pushed) toast(tr("Committed and pushed"));
     }catch(e){ fail(e); break; }
   }
@@ -1859,7 +1928,7 @@ function guestWhen(g){
 async function loadShare(){
   const sid = state.session ? state.session.id : "";
   let r; try{ r = await api("GET",`guests?project=${encodeURIComponent(state.project.id)}&session=${encodeURIComponent(sid)}`); }catch(e){ return fail(e); }
-  window._addrs = r.addresses; let h = "";
+  window._addrs = r.addresses; state.guestsHere = r.guests; let h = "";
   if(!r.enabled){
     h = `<div class="setup">${tr("Guest access is off. Turning it on opens a guest-only port that only shows what you share, on the networks you choose in Connections.")}
       <div style="margin-top:8px"><button class="primary" onclick="setGuests(true)">${tr("Turn on guest access")}</button></div>
@@ -1878,18 +1947,25 @@ async function loadShare(){
     <div class="row wrap" style="margin-top:6px"><span class="hint">${tr("For how long:")}</span>
       <select id="gDur" style="width:auto">${Object.entries(DUR_LABEL).map(([k,l])=>`<option value="${k}" ${k==="1d"?"selected":""}>${tr(l)}</option>`).join("")}</select>
       <span class="hint">${tr("Temporary links stop working by themselves. Permanent ones last until you revoke them.")}</span></div>
+    <div class="row wrap" style="margin-top:6px"><span class="hint">${tr("What they can do:")}</span><select id="gRole" style="width:auto">${Object.entries(ROLE_LABEL).map(([k,l])=>`<option value="${k}">${tr(l)}</option>`).join("")}</select>
+      <span class="hint">${tr("A teammate can start rounds, gets their own tasks, sees the code read-only and can ask you to commit.")}</span></div>
     <label class="toggle" style="margin-top:6px"><input type="checkbox" id="gCopy"> ${tr("Let them keep a copy in their Ondari app (readable when your computer is off)")}</label>
     <div class="row" style="margin-top:8px"><span class="grow"></span><button class="primary" onclick="invite()">${tr("Create link")}</button></div></div>`;
   h += r.guests.length ? r.guests.map(g=>{ const dead = g.revoked || g.expired; return `<div class="gcard"><div class="row wrap"><b class="grow">${esc(g.name)}</b>
       <span class="badge">${g.scope==="project"?"🗂 "+tr("whole project"):"💬 "+tr("this table")}</span>
-      ${g.revoked?`<span class="badge">${tr("revoked")}</span>`:g.expired?`<span class="badge">${tr("expired")}</span>`:`<span class="badge">${g.role==="participant"?tr("can participate"):tr("read-only")}</span>`}
+      ${g.revoked?`<span class="badge">${tr("revoked")}</span>`:g.expired?`<span class="badge">${tr("expired")}</span>`:`<span class="badge">${tr(ROLE_LABEL[g.role]||"read-only")}${g.role==="teammate"&&g.team_role?` · <span class="notr">${esc(g.team_role)}</span>`:""}</span>`}
       <span class="hint">${guestWhen(g)} · ${g.last_seen?(tr("seen")+" "+new Date(g.last_seen*1000).toLocaleString()):tr("not opened yet")}</span></div>
       ${dead?"":`<div class="row" style="margin-top:6px"><select id="addr_${g.id}" style="width:auto;max-width:260px">${r.addresses.map((a,i)=>`<option value="${i}">${esc(a.kind)}: ${esc(a.url)}</option>`).join("")}</select>
         <button class="small" onclick="copyLink('${g.id}','${esc(g.path)}')">${tr("Copy link")}</button></div>
       <div class="row wrap" style="margin-top:6px">
-        <label class="toggle"><input type="checkbox" ${g.role==="participant"?"checked":""} onchange="setGuest('${g.id}',{role:this.checked?'participant':'viewer'})"> ${tr("Can participate")}</label>
+        <select style="width:auto" title="${tr("What they can do")}" onchange="setGuest('${g.id}',{role:this.value})">${Object.entries(ROLE_LABEL).map(([k,l])=>`<option value="${k}" ${k===g.role?"selected":""}>${tr(l)}</option>`).join("")}</select>
         <label class="toggle"><input type="checkbox" ${g.knowledge_ok?"checked":""} onchange="setGuest('${g.id}',{knowledge_ok:this.checked})"> ${tr("Can see project files")}</label>
-        <label class="toggle" title="${tr("Their Ondari keeps a copy they can read when your computer is off. Turning this off deletes their copy the next time they connect.")}"><input type="checkbox" ${g.allow_copy?"checked":""} onchange="setGuest('${g.id}',{allow_copy:this.checked})"> ${tr("Can keep a copy")}</label></div>`}
+        <label class="toggle" title="${tr("Their Ondari keeps a copy they can read when your computer is off. Turning this off deletes their copy the next time they connect.")}"><input type="checkbox" ${g.allow_copy?"checked":""} onchange="setGuest('${g.id}',{allow_copy:this.checked})"> ${tr("Can keep a copy")}</label></div>
+      ${g.role==="teammate"?`<div class="row wrap" style="margin-top:6px;padding:6px 8px;border-radius:8px;background:var(--soft)">
+        <span class="hint">${tr("Their role")}</span><input style="width:170px" value="${esc(g.team_role||"")}" placeholder="${tr("e.g. QA, backend")}" onchange="setGuest('${g.id}',{team_role:this.value})">
+        <span class="hint">${tr("Rounds per day")}</span><input type="number" min="0" max="500" style="width:80px" value="${g.rounds_per_day||0}" onchange="setGuest('${g.id}',{rounds_per_day:+this.value})">
+        <span class="hint">${g.rounds_left} ${tr("left today")}</span>
+        <label class="toggle" title="${tr("When they start a round, the AIs may edit files in your code folders, with the same rules as your own rounds. Commits stay yours.")}"><input type="checkbox" ${g.can_edit?"checked":""} onchange="setGuest('${g.id}',{can_edit:this.checked})"> ${tr("Their rounds may edit code")}</label></div>`:""}`}
       <div class="row wrap" style="margin-top:6px"><span class="hint">${dead?tr("Give access again:"):tr("Change how long:")}</span>
         <select style="width:auto" onchange="if(this.value)setGuest('${g.id}',{duration:this.value, revoked:false})"><option value="">…</option>${Object.entries(DUR_LABEL).map(([k,l])=>`<option value="${k}">${tr(l)}</option>`).join("")}</select>
         <span class="grow"></span>${dead?`<button class="small" onclick="delGuest('${g.id}')">${tr("Remove")}</button>`:`<button class="small" onclick="setGuest('${g.id}',{revoked:true})">${tr("Revoke")}</button>`}</div></div>`; }).join("")
@@ -1900,11 +1976,12 @@ async function loadShare(){
 async function setGuests(on){
   state.settings = await api("PUT","settings",{guests_enabled:on}).catch(fail) || state.settings; loadShare();
 }
+const ROLE_LABEL = {viewer:"Viewer (read-only)", participant:"Participant (can write)", teammate:"Teammate (works with the AIs)"};
 async function invite(){
   const name = $("gName").value.trim(); if(!name) return toast(tr("Write their name first"));
   const scope = (document.querySelector('input[name=gScope]:checked')||{}).value || state.shareScope || "project";
   await api("POST","guests",{project:state.project.id, session:state.session?state.session.id:"", scope, name,
-    duration:$("gDur").value, allow_copy:$("gCopy").checked}).catch(fail);
+    duration:$("gDur").value, allow_copy:$("gCopy").checked, role:$("gRole").value}).catch(fail);
   loadShare();
 }
 async function setGuest(id, body){ await api("PUT","guests/"+id, body).catch(fail); loadShare(); }

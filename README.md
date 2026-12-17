@@ -62,6 +62,11 @@ It runs on the **subscriptions you already have**. Ondari drives each company's 
   permanently. Guests start **read-only**; you approve if they can take part or see project files, and the AIs only
   answer them when you say so. Guests who have Ondari follow it under **Shared with me**, with a copy they can read
   offline if you allow it. See [Guests](docs/guests.md).
+- **Teammates**: a guest role for working on a project together. A teammate starts rounds with the AIs (up to a daily
+  limit), gets their own tasks, reads the code (read-only) and asks you to commit; your computer and your plans stay
+  in charge.
+- **Notes between tables**: round tables of a project leave each other short notes, so a decision in one reaches the
+  others. **Back up repo** saves a project's Git history to a folder you choose, for projects that stay off GitHub.
 - **Connections**: you open each way in by hand (Tailscale, same Wi-Fi, other private networks, or a public address
   through Tailscale Funnel, Cloudflare, ngrok or one you set up yourself), separately for your devices and
   for guests, with optional auto-close.

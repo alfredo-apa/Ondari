@@ -447,6 +447,210 @@ class GuestScopesAndSharedWithMe(unittest.TestCase):
         self.assertEqual(srv.load_session(self.pid, self.sid)["messages"][-1]["content"], "from my app")
 
 
+def wait_run(sid, timeout=10):
+    t0 = time.time()
+    while srv.RUNS.get(sid, {}).get("running") and time.time() - t0 < timeout:
+        time.sleep(0.05)
+
+
+def git_repo(path):
+    import subprocess
+    path.mkdir(parents=True, exist_ok=True)
+    run = lambda *a: subprocess.run(["git", *a], cwd=path, check=True, capture_output=True)
+    run("init", "-q")
+    run("config", "user.email", "t@example.com")
+    run("config", "user.name", "Tester")
+    (path / "app.py").write_text("print('v1')\n")
+    (path / ".env").write_text("SECRET=1\n")
+    (path / "node_modules").mkdir()
+    (path / "node_modules" / "x.js").write_text("x")
+    run("add", "app.py")
+    run("commit", "-q", "-m", "First commit")
+    return path
+
+
+class Teammates(unittest.TestCase):
+    """A coworker invited as a teammate: starts rounds, gets tasks, sees the code, asks for commits."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.server, cls.port = serve(srv.GuestHandler)
+        with srv.LOCK:
+            s = srv.load_settings()
+            s["guests_enabled"] = True
+            srv.write_json(srv.SETTINGS_FILE, s)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+
+    def setUp(self):
+        self.repo = git_repo(TMP / f"repo-{srv.new_id()[:6]}")
+        self.pid, self.sid = new_project("Team", self.repo)
+        code, g = api("POST", "guests", {"project": self.pid, "session": self.sid, "scope": "project", "name": "Ana",
+                                         "duration": "forever"})
+        self.g = g
+        self.tok = next(x["token"] for x in srv.load_guests() if x["id"] == g["id"])
+        api("PUT", f"guests/{g['id']}", {"role": "teammate", "team_role": "Developer"})
+        self.s = srv.load_settings()
+
+    def gapi(self, method, path, body=None):
+        return req(self.port, method, f"/gapi/{self.tok}/{path}", body)[:2]
+
+    def test_viewer_cannot_use_teammate_routes(self):
+        api("PUT", f"guests/{self.g['id']}", {"role": "participant"})
+        self.assertEqual(self.gapi("POST", "round", {"table": self.sid})[0], 403)
+        self.assertEqual(self.gapi("GET", "code/folders")[0], 403)
+
+    def test_teammate_starts_rounds_within_the_daily_limit(self):
+        add_message(self.pid, self.sid, "guest", "Please review app.py", name="Ana", guest_id=self.g["id"])
+        with Patch(srv, "call_model", FakeModel("Looks fine.")) as fm:
+            code, r = self.gapi("POST", "round", {"table": self.sid})
+            self.assertEqual(code, 200, r)
+            wait_run(self.sid)
+        self.assertTrue(fm.calls, "the AIs answered")
+        self.assertFalse(fm.calls[0]["work"]["edit"], "edits stay off unless the teammate may ask for them")
+        self.assertIn("Ana: Developer", fm.calls[0]["system"])
+        st = self.gapi("GET", f"state?table={self.sid}")[1]
+        self.assertEqual(st["teammate"]["rounds_left"], 19)
+        api("PUT", f"guests/{self.g['id']}", {"rounds_per_day": 1})
+        self.assertEqual(self.gapi("POST", "round", {"table": self.sid})[0], 429)
+
+    def test_edits_only_when_allowed(self):
+        add_message(self.pid, self.sid, "guest", "Change v1 to v2", name="Ana", guest_id=self.g["id"])
+        seat = self.s["seats"][0]["id"]
+        with Patch(srv, "call_model", FakeModel("ok")) as fm:
+            srv.speak(self.pid, self.sid, {"seat": seat, "allow_edits": True}, self.s)
+            api("PUT", f"guests/{self.g['id']}", {"can_edit": True})
+            srv.speak(self.pid, self.sid, {"seat": seat, "allow_edits": True}, self.s)
+        if srv.load_settings()["seats"][0]["provider"] in srv.CLI_PROVIDERS:
+            self.assertFalse(fm.calls[0]["work"]["edit"])
+            self.assertTrue(fm.calls[1]["work"]["edit"])
+            self.assertIn("Ana", fm.calls[1]["work"]["why"])
+
+    def test_tasks_for_a_teammate(self):
+        add_message(self.pid, self.sid, "user", "Split the work")
+        reply = 'Plan.\n```tasks\n[{"task": "Map the Forms catalog screens", "for": "ana"}, {"task": "Approve scope"}, {"task": "X", "for": "Nobody"}]\n```'
+        with Patch(srv, "call_model", FakeModel(reply)):
+            srv.speak(self.pid, self.sid, {"seat": self.s["seats"][0]["id"]}, self.s)
+        tasks = srv.load_project(self.pid)["overview"]["user_tasks"]
+        by = {t["task"]: t["for"] for t in tasks}
+        self.assertEqual(by["Map the Forms catalog screens"], "Ana")
+        self.assertEqual(by["Approve scope"], "")
+        self.assertEqual(by["X"], "", "unknown names go to the user")
+        mine = self.gapi("GET", f"state?table={self.sid}")[1]["tasks"]
+        self.assertEqual([t["task"] for t in mine], ["Map the Forms catalog screens"])
+        # Ana closes hers; she can't close the user's.
+        ana_t = next(t for t in tasks if t["for"] == "Ana")
+        own_t = next(t for t in tasks if t["task"] == "Approve scope")
+        self.assertEqual(self.gapi("POST", "task", {"id": own_t["id"], "done": True})[0], 404)
+        add_message(self.pid, self.sid, "guest", "Done with the mapping, and scope is approved", name="Ana", guest_id=self.g["id"])
+        reply = f'```tasks_done\n["{ana_t["id"][:6]}", "{own_t["id"][:6]}"]\n```'
+        with Patch(srv, "call_model", FakeModel("Great.\n" + reply)):
+            srv.speak(self.pid, self.sid, {"seat": self.s["seats"][0]["id"]}, self.s)
+        done = {t["task"]: t["done"] for t in srv.load_project(self.pid)["overview"]["user_tasks"]}
+        self.assertTrue(done["Map the Forms catalog screens"])
+        self.assertFalse(done["Approve scope"])
+
+    def test_code_view_is_read_only_and_hides_secrets(self):
+        (self.repo / "app.py").write_text("print('v2')\n")
+        code, tree = self.gapi("GET", "code/tree")
+        self.assertEqual(code, 200)
+        paths = [f["path"] for f in tree["files"]]
+        self.assertIn("app.py", paths)
+        self.assertFalse([p for p in paths if p.startswith(".") or p.startswith("node_modules")])
+        self.assertIn("v2", self.gapi("GET", "code/file?path=app.py")[1]["content"])
+        for bad in (".env", "../" + self.repo.name + "/.env", ".git/config", "node_modules/x.js", "/etc/passwd"):
+            self.assertEqual(self.gapi("GET", "code/file?path=" + bad)[0], 404, bad)
+        self.assertEqual(self.gapi("GET", "code/changes")[1]["changes"][0]["path"], "app.py")
+        self.assertIn("+print('v2')", self.gapi("GET", "code/diff?path=app.py")[1]["diff"])
+        log = self.gapi("GET", "code/log")[1]["log"]
+        self.assertEqual(log[0]["subject"], "First commit")
+        self.assertIn("print('v1')", self.gapi("GET", "code/commit?sha=" + log[0]["sha"])[1]["show"])
+        self.assertEqual(self.gapi("GET", "code/commit?sha=HEAD;rm")[0], 400)
+
+    def test_commit_request_is_recorded_when_you_commit(self):
+        (self.repo / "app.py").write_text("print('v3')\n")
+        code, cr = self.gapi("POST", "commit-request", {"message": "Bump to v3"})
+        self.assertEqual(code, 200, cr)
+        code, r = srv.git_api(self.pid, "commit", "POST", {}, {"message": "Bump to v3", "requests": [cr["id"]]}, self.s)
+        self.assertEqual(code, 200, r)
+        import subprocess
+        body = subprocess.run(["git", "log", "-1", "--pretty=%B"], cwd=self.repo, capture_output=True, text=True).stdout
+        self.assertIn("Requested-by: Ana", body)
+        st = self.gapi("GET", f"state?table={self.sid}")[1]
+        self.assertEqual(st["commit_requests"][0]["status"], "done")
+
+    def test_teammate_works_from_their_own_ondari(self):
+        x = api("POST", "shared", {"link": f"http://127.0.0.1:{self.port}/g/{self.tok}"})[1]
+        code, f = api("GET", f"shared/{x['id']}/code/folders")
+        self.assertEqual(code, 200, f)
+        self.assertEqual(f["folders"][0]["name"], self.repo.name)
+        code, r = api("GET", f"shared/{x['id']}/code/file", query={"path": ["app.py"]})
+        self.assertIn("print", r["content"])
+
+
+class NotesBetweenTables(unittest.TestCase):
+    def setUp(self):
+        self.pid, self.api_sid = new_project("Notes")
+        sess = srv.load_session(self.pid, self.api_sid)
+        sess["title"] = "A3 API"
+        srv.write_json(srv.session_path(self.pid, self.api_sid), sess)
+        self.ux_sid = api("POST", f"projects/{self.pid}/sessions", {"title": "A2 UX"})[1]["id"]
+        self.s = srv.load_settings()
+
+    def test_you_leave_a_note_and_the_other_table_reads_it(self):
+        code, n = api("POST", f"projects/{self.pid}/notes", {"from": self.api_sid, "to": self.ux_sid, "text": "Contract changed"})
+        self.assertEqual(code, 200, n)
+        last = srv.load_session(self.pid, self.ux_sid)["messages"][-1]
+        self.assertEqual((last["role"], last["from_title"], last["content"]), ("note", "A3 API", "Contract changed"))
+        with Patch(srv, "call_model", FakeModel("Noted")) as fm:
+            srv.speak(self.pid, self.ux_sid, {"seat": self.s["seats"][0]["id"]}, self.s)
+        self.assertIn('Note from the table "A3 API"', " ".join(t["content"] for t in fm.calls[0]["turns"]))
+        self.assertEqual(api("POST", f"projects/{self.pid}/notes", {"from": self.ux_sid, "to": self.ux_sid, "text": "x"})[0], 400)
+        self.assertEqual(api("POST", f"projects/{self.pid}/notes", {"to": "missing", "text": "x"})[0], 404)
+        api("PUT", f"projects/{self.pid}/notes/{n['id']}", {"done": True})
+        self.assertTrue(api("GET", f"projects/{self.pid}/notes")[1]["notes"][-1]["done"])
+
+    def test_an_ai_leaves_a_note_but_never_wakes_a_table(self):
+        add_message(self.pid, self.api_sid, "user", "Change the endpoint")
+        reply = f'Done.\n```note\n[{{"to": "{self.ux_sid[:6]}", "text": "/catalogs returns a list now", "wake": true}}]\n```'
+        with Patch(srv, "call_model", FakeModel(reply)) as fm:
+            srv.speak(self.pid, self.api_sid, {"seat": self.s["seats"][0]["id"]}, self.s)
+            self.assertIn(self.ux_sid[:6], fm.calls[0]["system"], "other tables are listed with their ids")
+        msg = srv.load_session(self.pid, self.api_sid)["messages"][-1]
+        self.assertEqual(msg["content"], "Done.")
+        self.assertEqual(msg["notes_sent"][0]["to"], self.ux_sid)
+        self.assertEqual(srv.load_session(self.pid, self.ux_sid)["messages"][-1]["by_kind"], "seat")
+        self.assertFalse(srv.RUNS.get(self.ux_sid, {}).get("running"))
+
+    def test_a_person_can_wake_the_other_table(self):
+        with Patch(srv, "call_model", FakeModel("On it")) as fm:
+            code, n = api("POST", f"projects/{self.pid}/notes", {"from": self.api_sid, "to": "A2 UX", "text": "Please check", "wake": True})
+            self.assertEqual(code, 200, n)
+            self.assertTrue(n["woke"] and n["woke"].get("ok"), n)
+            wait_run(self.ux_sid)
+        self.assertTrue(fm.calls)
+        self.assertFalse(fm.calls[0]["work"].get("edit") if fm.calls[0]["work"] else False, "a woken table never edits files")
+
+
+class RepoBackup(unittest.TestCase):
+    def test_bundle_has_the_whole_history(self):
+        repo = git_repo(TMP / "bk-repo")
+        pid, _ = new_project("Backup", repo)
+        dest = TMP / "bk-dest"
+        dest.mkdir()
+        self.assertEqual(api("POST", f"projects/{pid}/backup", {"dest": str(TMP / "nope")})[0], 400)
+        code, r = api("POST", f"projects/{pid}/backup", {"dest": str(dest)})
+        self.assertEqual(code, 200, r)
+        import subprocess
+        b = r["made"][0]["file"]
+        out = TMP / "restored"
+        subprocess.run(["git", "clone", "-q", b, str(out)], check=True, capture_output=True)
+        self.assertEqual((out / "app.py").read_text(), "print('v1')\n")
+        self.assertEqual(srv.load_project(pid)["backup_dir"], str(dest))
+
+
 class HostServerSecurity(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

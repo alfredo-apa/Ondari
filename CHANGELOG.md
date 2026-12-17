@@ -4,9 +4,32 @@ All notable changes to Ondari (called Round Table before 0.14.0) are listed here
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.17.0] - 2026-12-17
+### Added
+- **Teammate role** for guests: besides Viewer and Participant, a teammate can **Ask the table** (start rounds, up to
+  a daily limit you set), **Stop** a round, gets their own tasks from the AIs and ticks them off, and has a role the
+  AIs know about (for example QA). Their rounds are read-only unless you allow **Their rounds may edit code**.
+  Works in the browser and in **Shared with me**.
+- **Read-only code view** for teammates: files, uncommitted changes with diffs, and history. Secrets files and
+  hidden or build folders are never shown.
+- **Ask to commit**: a teammate sends a commit request; you see it under **Commit requests** in the Overview and
+  **Review & commit** opens the commit window with their message. The commit records them with `Requested-by:`.
+- **Notes between tables**: **📨 Note** sends a short note to another round table of the project; its AIs read it in
+  their next round, and you can ask that table to answer right away. The AIs can leave notes for other tables too
+  (those never start a round by themselves). Open notes are listed in the Overview.
+- **Back up repo** (Project settings → Code): saves each linked repo with its full history as a checked `.bundle`
+  file in a folder you choose. Useful for projects that stay off GitHub.
+### Changed
+- Tasks can be for a teammate; the Overview shows whose they are.
+- The AIs are told who else is on the team and which other tables the project has.
 ### Fixed
+- The commit window no longer ticks files that look like they hold secrets (`.env`, keys, credentials…) by
+  default; they're marked *may hold secrets*.
 - The Overview's header buttons (Share project, Project settings) overflowed on narrower windows; they now wrap.
+- A teammate's messages are labeled *teammate*, not *guest*.
 ### Docs
+- Teammates (guests.md), notes between tables and backups (user guide), SECURITY and architecture updated.
 - The changelog lists everything before 0.14.0 in one section, then each version on its own.
 - Guides brought up to date: Shared with me, recovery key, offline screen, updates, the .exe, troubleshooting for the
   rename, architecture (phone server, tunnels, Shared with me, tests), releasing from the GitHub website, new

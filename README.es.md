@@ -65,6 +65,12 @@ empresa, **Claude Code** y **Codex**, con la sesión de tus propias cuentas de C
   forma permanente. Los invitados empiezan en **solo lectura**; tú apruebas si pueden participar o ver los archivos,
   y las IA solo les responden cuando tú lo indicas. Quien tenga Ondari lo sigue en **Compartido conmigo**, con una
   copia para leer sin conexión si lo permites. Ver [Invitados](docs/guests.md).
+- **Compañeros de equipo**: un rol de invitado para trabajar juntos en un proyecto. Un compañero inicia rondas con
+  las IA (hasta un límite diario), recibe sus propias tareas, lee el código (solo lectura) y te pide hacer commit; tu
+  computadora y tus planes siguen al mando.
+- **Notas entre mesas**: las mesas de un proyecto se dejan notas cortas, para que una decisión en una llegue a las
+  demás. **Respaldar repositorio** guarda el historial de Git del proyecto en una carpeta que elijas, para proyectos
+  que no van a GitHub.
 - **Conexiones**: abres cada forma de entrar a mano (Tailscale, misma Wi-Fi, otras redes privadas, o una dirección
   pública con Tailscale Funnel, Cloudflare, ngrok o una que configures tú), por separado para tus dispositivos
   y para invitados, con cierre automático opcional.

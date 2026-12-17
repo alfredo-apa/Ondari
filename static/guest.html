@@ -7,6 +7,7 @@
 <title>Ondari · guest</title>
 <link rel="icon" type="image/png" href="/icons/favicon.png">
 <script src="/i18n.js"></script>
+<script src="/teammate.js"></script>
 <style>
 :root{--bg:#f5f6fb;--panel:#fff;--ink:#1b1d2e;--muted:#676b85;--line:#e2e4f0;--soft:#eef0f8;--accent:#5b4fe0;--danger:#b3343f;
   --grad:linear-gradient(135deg,#3b8bf6 0%,#7c5cf0 100%);--mono:ui-monospace,"Cascadia Code",Consolas,monospace}
@@ -32,6 +33,7 @@ header .sub{color:var(--muted);font-size:12px}
 .bubble{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--c,var(--line));border-radius:10px;padding:10px 14px;overflow-x:auto}
 .msg.host .bubble{background:var(--soft);border-left-color:var(--muted)}
 .msg.guest .bubble{border-left-color:var(--accent)}
+.msg.note .bubble{border-left-color:#e0a43a;border-style:dashed;border-left-style:solid}
 .bubble p{margin:.4em 0}
 .bubble pre{background:var(--soft);padding:10px;border-radius:8px;overflow:auto;font:12.5px/1.45 var(--mono)}
 .bubble code{font-family:var(--mono);font-size:12.5px;background:var(--soft);padding:1px 4px;border-radius:4px}
@@ -109,7 +111,7 @@ function render(){
   document.title = d.session.title + " · Ondari";
   $("aboutBtn").style.display = (d.project.summary || d.project.description) ? "" : "none";
   if(d.project.summary && !st.aboutShown){ st.aboutShown = true; try{ if(!sessionStorage.getItem("rt-about-"+TOKEN)){ sessionStorage.setItem("rt-about-"+TOKEN,"1"); openAbout(); } }catch(e){} }
-  $("role").textContent = (d.guest.role === "participant" ? `${d.guest.name} · ${tr("can participate")}` : `${d.guest.name} · ${tr("read-only")}`)
+  $("role").textContent = (d.guest.role === "teammate" ? `${d.guest.name} · ${tr("teammate")}` : d.guest.role === "participant" ? `${d.guest.name} · ${tr("can participate")}` : `${d.guest.name} · ${tr("read-only")}`)
     + (d.guest.expires ? ` · ${tr("until")} ${new Date(d.guest.expires*1000).toLocaleString([], {dateStyle:"short", timeStyle:"short"})}` : "");
   const tp = $("tablePick");
   if(d.guest.scope === "project" && (d.tables||[]).length){
@@ -118,16 +120,17 @@ function render(){
   } else tp.style.display = "none";
   const atBottom = $("msgs").scrollHeight - $("msgs").scrollTop - $("msgs").clientHeight < 60;
   $("msgs").innerHTML = st.msgs.length ? st.msgs.map(m => `<div class="msg ${m.kind}" style="--c:${esc(m.color||"")}">
-      <div class="who">${icon(m)}${esc(m.name)}<span class="meta">${m.kind==="guest"?"guest":m.kind==="host"?"host":""}${m.tag?" · "+esc(tr(m.tag)):""}</span></div>
+      <div class="who">${icon(m)}${esc(m.name)}<span class="meta">${m.kind==="guest"?tr(m.teammate?"teammate":"guest"):m.kind==="host"?tr("host"):""}${m.tag?" · "+esc(tr(m.tag)):""}</span></div>
       <div class="bubble">${md(m.content)}</div></div>`).join("") : `<div class="empty">Nothing here yet. New messages appear automatically.</div>`;
   if(atBottom) $("msgs").scrollTop = $("msgs").scrollHeight;
   renderFoot();
 }
 function renderFoot(){
   const d = st.data, g = d.guest; let h = "";
-  if(g.role === "participant"){
+  if(g.role === "participant" || g.role === "teammate"){
     h += `<textarea id="input" placeholder="Write to the table… (Ctrl+Enter to send)"></textarea>
-      <div class="row" style="margin-top:6px"><span class="hint" style="flex:1">${esc(d.host)} decides when the AIs answer.</span><button class="primary" id="sendBtn" onclick="send()">Send</button></div>`;
+      <div class="row" style="margin-top:6px"><span class="hint" style="flex:1">${g.role === "teammate" ? tr("Send your message, then use Ask the table below.") : esc(d.host)+" "+tr("decides when the AIs answer.")}</span><button class="primary" id="sendBtn" onclick="send()">Send</button></div>`;
+    if(g.role === "teammate") h += Teammate.panelHTML(d);
   } else {
     h += `<div class="row"><span class="hint" style="flex:1">You're viewing this round table. New messages appear automatically.</span>
       <button onclick="ask('participate')" ${g.requests.participate?"disabled":""}>${g.requests.participate?"Waiting for approval…":"Ask to participate"}</button></div>`;
@@ -151,9 +154,11 @@ async function poll(){
     st.msgs.push(...d.messages);
     if(d.messages.length) st.since = d.messages[d.messages.length-1].ts;
     st.total = d.session.total;
-    const changed = !st.data || d.messages.length || JSON.stringify(d.guest) !== JSON.stringify(st.data.guest) || JSON.stringify(d.knowledge) !== JSON.stringify(st.data.knowledge) || JSON.stringify(d.project) !== JSON.stringify(st.data.project);
+    const tmSig = x => JSON.stringify([x.teammate, x.run, x.tasks, x.commit_requests, (x.tables||[]).length]);
+    const changed = !st.data || d.messages.length || JSON.stringify(d.guest) !== JSON.stringify(st.data.guest) || JSON.stringify(d.knowledge) !== JSON.stringify(st.data.knowledge) || JSON.stringify(d.project) !== JSON.stringify(st.data.project) || tmSig(d) !== tmSig(st.data);
     st.data = d;
-    if(changed && !(document.activeElement && document.activeElement.id === "input" && !d.messages.length)) render();
+    const busy = document.activeElement && (document.activeElement.id === "input" || /^tm/.test(document.activeElement.id||""));
+    if(changed && !(busy && !d.messages.length)) render();
   }catch(e){
     $("role").textContent = "Disconnected";
     if(/isn't valid|expired/.test(e.message)){ $("msgs").innerHTML = `<div class="empty err">${esc(tr(e.message))}</div>`; $("foot").innerHTML = ""; return; }
@@ -166,6 +171,8 @@ function pickTable(id){
   $("msgs").innerHTML = `<div class="empty">${tr("Loading…")}</div>`;
   clearTimeout(st.timer); poll();
 }
+Teammate.setup({call: (m, p, b) => gapi(m, p, b), table: () => st.table || (st.data && st.data.table) || "",
+                refresh: () => { clearTimeout(st.timer); st.data && (st.data.run = null); poll(); }});
 async function ask(kind){ try{ await gapi("POST","request",{kind}); st.data.guest.requests[kind] = true; renderFoot(); }catch(e){ alert(e.message); } }
 async function send(){
   const t = $("input").value.trim(); if(!t || st.sending) return;

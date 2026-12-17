@@ -82,6 +82,24 @@ them with `GET …/run` and can stop them (`POST …/stop`). `arrange()` decides
 seat order). *Team up* is three kinds of step (`plan` → `part` per seat → `combined`); *Debate* adds rounds; *Final*
 adds one combining step. Messages written during a round are read by the next AI, or answered in a follow-up round.
 
+### Teammates and notes
+
+A guest with role `teammate` (`guests.json`: `can_edit`, `rounds_per_day`, `rounds{date:n}`, `team_role`) gets extra
+`/gapi/<token>/…` routes handled by `teammate_api()`: `round` (calls `start_round()` with `started_by`, checks
+`teammate_rounds_left()`, keeps edits only if `can_edit`), `stop`, `task`, `note`, `commit-request` and
+`code/{folders,tree,file,changes,diff,log,commit}` (`teammate_code()`; `_inside()` keeps paths inside a linked
+folder and rejects hidden and `CODE_SKIP_DIRS` parts). `build_project_context()` lists teammates and the project's
+other tables for the AIs. Tasks carry a `for` field (a teammate's name, or empty for you).
+
+Notes: AIs write a ```` ```note ```` block (`extract_notes()`), people use `POST /api/projects/<pid>/notes`.
+`create_note()` resolves the target (`resolve_table()`: id, id prefix or exact title), adds a `role: "note"` message
+to it and an entry to `project.notes`; only notes from people (`wake`) start a read-only round there.
+`transcript_for()` labels notes so the AIs see where they came from.
+
+Commit requests live in `overview.commit_requests`; `git/commit` with `requests:[id]` adds `Requested-by:` trailers
+and closes them. `POST /api/projects/<pid>/backup` (`backup_repos()`) runs `git bundle create --all` and
+`git bundle verify` for each linked repo.
+
 ## Shared with me
 
 When you add someone else's invite link, your server becomes their guest: `shared_api()` proxies `/gapi` calls to
@@ -99,7 +117,7 @@ newer tag. Nothing is downloaded or installed.
 Plain JSON and Markdown under the per-user data folder (`%LOCALAPPDATA%\Ondari`, `~/Library/Application
 Support/Ondari` or `~/.local/share/Ondari`; `ONDARI_DATA` overrides it): `projects/<id>/project.json`,
 `knowledge/*.md`, `sessions/<id>.json`, `images/`, `docs/`; `settings.json` (with paired phones' hashes);
-`guests.json`; `shared.json` and `shared/`; `repos/<owner>__<name>`; `ondari.log`. Writes are atomic
+`guests.json`; `shared.json` and `shared/`; notes in `project.json` (`notes`) and commit requests in its overview; `repos/<owner>__<name>`; `ondari.log`. Writes are atomic
 (temp file, then replace).
 
 - **Migration**: `migrate_old_name_data()` copies the Round Table data folder to the Ondari one on first start

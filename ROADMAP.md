@@ -14,6 +14,8 @@ Ondari is in **public preview (0.x)**. This is the plan; it changes with what pe
 - [x] A security review of the guest and phone ports, connections and tunnels (0.15). Repeat before 1.0.
 - [x] Check for new versions (0.15).
 - [ ] A short getting-started video.
+- [x] Working on a project with a coworker: **Teammate** guests, read-only code view, commit requests, notes between
+      tables and repo backups (0.17).
 
 ## After 1.0
 

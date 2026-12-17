@@ -6,7 +6,7 @@ Ollama model) work on your projects together.
 No third-party packages needed: Python 3.9+ standard library only.
 Run:  python server.py      then open http://127.0.0.1:8765
 """
-__version__ = "0.16.0"
+__version__ = "0.17.0"
 
 import fnmatch
 import json
@@ -604,7 +604,7 @@ def clone_repo(url, branch, settings):
     return dest, f"{owner}/{name}"
 
 
-def build_project_context(pid, settings, seat=None, inline_code=True):
+def build_project_context(pid, settings, seat=None, inline_code=True, current_sid=None):
     p = load_project(pid)
     limit = int(settings.get("context_char_limit", 200000))
     parts, stats = [], {"knowledge_files": 0, "code_files": 0, "chars": 0, "truncated": False}
@@ -630,11 +630,22 @@ def build_project_context(pid, settings, seat=None, inline_code=True):
                 for f in ov["features"]) + "\n"
     open_tasks = [t for t in ov.get("user_tasks", []) if not t.get("done")]
     done_tasks = [t for t in ov.get("user_tasks", []) if t.get("done")][-10:]
+    mates = project_teammates(pid)
+    if mates:
+        header += ("\n## Other people on the team\nBesides the user, these people work on this project with you. Their "
+                   "messages appear as [Guest <name>]; they can start rounds and ask you for work.\n"
+                   + "\n".join(f"- {m['name']}" + (f": {m['team_role']}" if m.get("team_role") else "") for m in mates)
+                   + "\nTo give one of them a task, add \"for\": \"<their name>\" to that task in the tasks block; without "
+                     "\"for\" the task goes to the user.\n")
     if open_tasks or done_tasks:
-        header += ("\n## The user's tasks\n" + "\n".join(f"- [open] (id {t['id'][:6]}) {t['task']} (from {t.get('by', '?')})" for t in open_tasks)
+        header += ("\n## The team's tasks\n" + "\n".join(f"- [open] (id {t['id'][:6]}) {t['task']} (for {t.get('for') or 'the user'}, from {t.get('by', '?')})" for t in open_tasks)
                    + ("\n" if open_tasks else "") + "\n".join(f"- [done] {t['task']}" for t in done_tasks) + "\n")
         if open_tasks:
             header += TASKS_DONE_GUIDE
+    others = [t for t in project_tables(pid) if t["id"] != (current_sid or "")][:30]
+    if others:
+        header += ("\n## Other round tables in this project\n" + "\n".join(f"- (id {t['id'][:6]}) {t['title']}" for t in others)
+                   + "\n" + NOTES_GUIDE)
     if ov.get("decisions"):
         header += ("\n## Decisions the user has made (follow them; don't ask again unless something changed)\n"
                    + "\n".join(f"- {d.get('q', '')} → {d.get('a', '')}" for d in ov["decisions"][-60:]) + "\n")
@@ -764,7 +775,7 @@ def extract_tasks_done(text):
     return (text[:m.start()] + text[m.end():]).strip(), out[:10]
 
 
-def close_tasks(pid, closes, by, sid=""):
+def close_tasks(pid, closes, by, sid="", only_for=None):
     """Mark the user's tasks done (or dropped) by id prefix. Returns the tasks that changed."""
     if not closes:
         return []
@@ -775,7 +786,8 @@ def close_tasks(pid, closes, by, sid=""):
         for c in closes:
             if len(c["id"]) < 4:
                 continue
-            hits = [t for t in lst if not t.get("done") and t["id"].startswith(c["id"])]
+            hits = [t for t in lst if not t.get("done") and t["id"].startswith(c["id"])
+                    and (only_for is None or t.get("for", "") == only_for)]
             if len(hits) != 1:
                 continue
             t = hits[0]
@@ -790,6 +802,99 @@ def close_tasks(pid, closes, by, sid=""):
     return changed
 
 
+def project_teammates(pid):
+    """People invited to this project as teammates (live invites only)."""
+    out = []
+    for g in load_guests():
+        if g["pid"] == pid and g.get("role") == "teammate" and guest_live(g):
+            out.append({"id": g["id"], "name": g["name"], "team_role": g.get("team_role", ""),
+                        "can_edit": bool(g.get("can_edit")), "rounds_per_day": int(g.get("rounds_per_day", 20))})
+    return out
+
+
+def project_tables(pid):
+    out = []
+    sdir = project_dir(pid) / "sessions"
+    if sdir.exists():
+        for f in sdir.glob("*.json"):
+            x = read_json(f)
+            if x:
+                out.append({"id": x["id"], "title": x["title"], "updated": x.get("updated", 0)})
+    out.sort(key=lambda x: -x["updated"])
+    return out
+
+
+NOTE_RE = re.compile(r"```note\s*(\[.*?\])\s*```", re.S)
+NOTES_GUIDE = (
+    "When something you did or decided here matters to another of these tables (a changed contract, a finished piece "
+    "they wait for, a question only they can answer), leave that table a short note at the very end of your message "
+    "in exactly this format (valid JSON, at most 2):\n"
+    "```note\n[{\"to\": \"a1b2c3\", \"text\": \"The /catalogs endpoint now returns duplicates as a list; update the UX.\"}]\n```\n"
+    "Only when it really helps the other table; never for routine progress.\n")
+
+
+def extract_notes(text):
+    m = NOTE_RE.search(text or "")
+    if not m:
+        return text, []
+    try:
+        raw = json.loads(m.group(1))
+    except json.JSONDecodeError:
+        return text, []
+    out = [{"to": str(n.get("to", "")).strip()[:40], "text": str(n.get("text", "")).strip()[:1500]}
+           for n in (raw if isinstance(raw, list) else []) if isinstance(n, dict) and str(n.get("text", "")).strip()]
+    return (text[:m.start()] + text[m.end():]).strip(), out[:2]
+
+
+def resolve_table(pid, ref):
+    """A table by id, id prefix (6+ chars) or exact title."""
+    ref = str(ref or "").strip()
+    if not ref:
+        return None
+    tables = project_tables(pid)
+    for t in tables:
+        if t["id"] == ref:
+            return t
+    hits = [t for t in tables if len(ref) >= 6 and t["id"].startswith(ref)] or \
+           [t for t in tables if t["title"].strip().lower() == ref.lower()]
+    return hits[0] if len(hits) == 1 else None
+
+
+def create_note(pid, from_sid, to_ref, text, by, by_kind, wake=False):
+    """Leave a note in another round table. People can also wake that table; AIs never can (no chains of rounds)."""
+    text = str(text or "").strip()[:4000]
+    if not text:
+        return 400, {"error": "Write the note first."}
+    to = resolve_table(pid, to_ref)
+    if not to:
+        return 404, {"error": "That round table doesn't exist in this project."}
+    if to["id"] == from_sid:
+        return 400, {"error": "Choose another table: this note would go to the same one."}
+    try:
+        from_title = load_session(pid, from_sid)["title"] if from_sid else ""
+    except Exception:
+        from_title = ""
+    note = {"id": new_id(), "from": from_sid, "from_title": from_title, "to": to["id"], "to_title": to["title"],
+            "text": text, "by": by, "by_kind": by_kind, "at": time.time(), "done": False}
+    with LOCK:
+        sess = load_session(pid, to["id"])
+        sess["messages"].append({"id": new_id(), "role": "note", "note_id": note["id"], "from": from_sid,
+                                 "from_title": from_title, "name": by, "by_kind": by_kind, "content": text, "ts": time.time()})
+        sess["updated"] = time.time()
+        write_json(session_path(pid, to["id"]), sess)
+        pr = load_project(pid)
+        pr.setdefault("notes", []).append(note)
+        pr["notes"] = pr["notes"][-300:]
+        save_project(pr)
+    woke = None
+    if wake and by_kind in ("user", "guest") and not RUNS.get(to["id"], {}).get("running"):
+        seats = [x["id"] for x in load_settings()["seats"] if x["enabled"]]
+        code, r = start_round(pid, to["id"], {"seats": seats, "mode": "round", "allow_edits": False,
+                                              "started_by": by})
+        woke = r if code == 200 else {"error": r.get("error", "")}
+    return 200, dict(note, woke=woke)
+
+
 def extract_tasks(text):
     m = TASKS_RE.search(text or "")
     if not m:
@@ -798,7 +903,8 @@ def extract_tasks(text):
         raw = json.loads(m.group(1))
     except json.JSONDecodeError:
         return text, []
-    out = [{"task": str(t["task"]).strip()[:300], "why": str(t.get("why", "")).strip()[:200]}
+    out = [{"task": str(t["task"]).strip()[:300], "why": str(t.get("why", "")).strip()[:200],
+            "for": str(t.get("for", "")).strip()[:40]}
            for t in (raw if isinstance(raw, list) else []) if isinstance(t, dict) and str(t.get("task", "")).strip()]
     if not out:
         return text, []
@@ -884,6 +990,9 @@ def transcript_for(seat, messages, settings, pid=None):
         else:
             if m["role"] == "user":
                 label = "User"
+            elif m["role"] == "note":
+                label = f"Note from the table \"{m.get('from_title') or '?'}\", by {m.get('name', '?')}"
+                m = dict(m, content=re.sub(r"(?m)^(\s*)\[", r"\1(quoted) [", m["content"]))
             elif m["role"] == "guest":
                 label = f"Guest {m.get('name', '')}".strip()
                 # A guest can't pretend a line is from the user or an AI by typing "[User]: …" on its own line.
@@ -1588,6 +1697,30 @@ def api(method, parts, query, body):
                 return 200, {"ok": True}
         if rest == ["tasks", "check"] and method == "POST":
             return check_tasks(pid, s)
+        if rest == ["notes"] and method == "GET":
+            return 200, {"notes": load_project(pid).get("notes", [])[-200:]}
+        if rest == ["notes"] and method == "POST":
+            return create_note(pid, str(body.get("from") or ""), body.get("to"), body.get("text"),
+                               s.get("display_name") or "You", "user", bool(body.get("wake")))
+        if len(rest) == 2 and rest[0] == "notes" and method == "PUT":
+            with LOCK:
+                pr = load_project(pid)
+                for n in pr.get("notes", []):
+                    if n["id"] == rest[1]:
+                        n["done"] = bool(body.get("done"))
+                save_project(pr)
+            return 200, {"ok": True}
+        if len(rest) == 2 and rest[0] == "commit-requests" and method == "PUT":
+            with LOCK:
+                pr = load_project(pid)
+                for c in (pr.get("overview") or {}).get("commit_requests", []):
+                    if c["id"] == rest[1] and body.get("status") in ("open", "done", "dismissed"):
+                        c["status"] = body["status"]
+                        c["closed_at"] = time.time()
+                save_project(pr)
+            return 200, {"ok": True}
+        if rest == ["backup"] and method == "POST":
+            return backup_repos(pid, body)
         if rest == ["overview", "draft"] and method == "POST":
             return draft_overview(pid, body.get("seat", "claude"), s)
         if rest == ["summary", "draft"] and method == "POST":
@@ -1990,7 +2123,7 @@ def start_round(pid, sid, body):
         order = order[:1]
     body = dict(body, turn=turn, policy=policy, explicit=explicit)
     RUNS[sid] = {"running": True, "project": pid, "title": sess["title"], "step": "", "note": "", "errors": [],
-                 "paused": None, "started": time.time(), "mode": mode}
+                 "paused": None, "started": time.time(), "mode": mode, "started_by": str(body.get("started_by") or "")[:40]}
     threading.Thread(target=run_round, args=(pid, sid, order, body, s), daemon=True).start()
     return 200, {"ok": True, "order": [x["name"] for x in order]}
 
@@ -2150,7 +2283,7 @@ def speak(pid, sid, body, s):
     msgs = sess["messages"][:cutoff] if cutoff is not None else sess["messages"]
     others = [x for x in s["seats"] if x["enabled"] and x["id"] != seat["id"]]
     is_cli = seat["provider"] in CLI_PROVIDERS
-    ctx, _ = build_project_context(pid, s, seat, inline_code=not is_cli)
+    ctx, _ = build_project_context(pid, s, seat, inline_code=not is_cli, current_sid=sid)
     work = {}
     if is_cli:
         dirs = [lf["path"] for lf in load_project(pid)["linked_folders"]
@@ -2164,9 +2297,14 @@ def speak(pid, sid, body, s):
             level, why = "read", "no linked code folder"
         elif not body.get("allow_edits"):
             level, why = "read", "edits are switched off for this round"
-        last_human = next((m for m in reversed(msgs) if m["role"] != "seat"), None)
-        if last_human and last_human["role"] == "guest":
-            level, why = "read", "answering a guest"   # a guest's message can never trigger file edits
+        last_human = next((m for m in reversed(msgs) if m["role"] not in ("seat", "note")), None)
+        if last_human and last_human["role"] == "guest" and level != "read":
+            # A guest's message never triggers file edits, unless it's a teammate you allowed to ask for edits.
+            gx = next((x for x in load_guests() if x["id"] == last_human.get("guest_id")), None)
+            if gx and guest_live(gx) and gx.get("role") == "teammate" and gx.get("can_edit"):
+                why = f"asked by {gx['name']} (teammate)"
+            else:
+                level, why = "read", "answering a guest"
         cmds = allowed_commands(pj) if level == "edit_run" else []
         work = {"cwd": dirs[0] if dirs else str(project_dir(pid)), "add_dirs": dirs[1:],
                 "edit": level != "read", "level": level, "commands": cmds, "why": why}
@@ -2264,18 +2402,33 @@ def speak(pid, sid, body, s):
         text, questions = extract_questions(text)
     text, closes = extract_tasks_done(text)
     text, tasks = extract_tasks(text)
-    last_person = next((m for m in reversed(msgs) if m["role"] != "seat"), None)
-    # A guest can't close the owner's tasks by telling an AI they're done.
-    closed = close_tasks(pid, closes, seat["name"], sid) if closes and not (last_person and last_person["role"] == "guest") else []
+    text, notes = extract_notes(text)
+    last_person = next((m for m in reversed(msgs) if m["role"] not in ("seat", "note")), None)
+    # A guest can't close your tasks by telling an AI they're done; a teammate can only close their own.
+    if not closes:
+        closed = []
+    elif last_person and last_person["role"] == "guest":
+        gx = next((x for x in load_guests() if x["id"] == last_person.get("guest_id")), None)
+        closed = close_tasks(pid, closes, seat["name"], sid, only_for=gx["name"]) \
+            if gx and gx.get("role") == "teammate" and guest_live(gx) else []
+    else:
+        closed = close_tasks(pid, closes, seat["name"], sid)
     if tasks:
+        names = {m["name"].lower(): m["name"] for m in project_teammates(pid)}
         with LOCK:
             pr = load_project(pid)
             lst = pr.setdefault("overview", {}).setdefault("user_tasks", [])
-            known = {t["task"].lower() for t in lst if not t.get("done")}
+            known = {(t["task"].lower(), t.get("for", "")) for t in lst if not t.get("done")}
             for t in tasks:
-                if t["task"].lower() not in known:
+                t["for"] = names.get(t.get("for", "").lower(), "")   # unknown names go to the user
+                if (t["task"].lower(), t["for"]) not in known:
                     lst.append({"id": new_id(), **t, "by": seat["name"], "at": time.time(), "session": sid, "done": False})
             save_project(pr)
+    sent_notes = []
+    for n in notes:
+        code, r = create_note(pid, sid, n["to"], n["text"], seat["name"], "seat")
+        if code == 200:
+            sent_notes.append({"to": r["to"], "to_title": r["to_title"], "text": r["text"]})
     msg = {"id": new_id(), "role": "seat", "seat_id": seat["id"], "name": seat["name"],
            "model": seat["model"], "content": text, "ts": time.time(), "tag": body.get("tag", ""),
            "saw": max((m.get("ts", 0) for m in msgs), default=0)}
@@ -2291,6 +2444,8 @@ def speak(pid, sid, body, s):
         msg["tasks"] = tasks
     if closed:
         msg["tasks_done"] = closed
+    if sent_notes:
+        msg["notes_sent"] = sent_notes
     if gen_dir:
         new = sorted((p for p in gen_dir.iterdir() if p.name not in before_imgs and p.is_file() and is_image(p.name)),
                      key=lambda p: p.stat().st_mtime)
@@ -2398,6 +2553,10 @@ def git_api(pid, action, method, query, body, s):
         msg = (body.get("message") or "").strip()
         if not msg:
             return 400, {"error": "Write a commit message first."}
+        reqs = [c for c in (load_project(pid).get("overview") or {}).get("commit_requests", [])
+                if c["id"] in (body.get("requests") or []) and c.get("status") == "open"]
+        if reqs:   # record who asked for it, as a Git trailer
+            msg += "\n\n" + "\n".join(sorted({f"Requested-by: {c['by']}" for c in reqs}))
         paths = []
         for f in files:
             paths.append(f)
@@ -2414,6 +2573,13 @@ def git_api(pid, action, method, query, body, s):
                          'git config --global user.name "Your Name"\ngit config --global user.email "you@example.com"')
             return 400, {"error": text}
         result = {"output": out.strip().splitlines()[0] if out.strip() else "Committed."}
+        if reqs:
+            with LOCK:
+                pr = load_project(pid)
+                for c in (pr.get("overview") or {}).get("commit_requests", []):
+                    if c["id"] in {r["id"] for r in reqs}:
+                        c.update(status="done", closed_at=time.time())
+                save_project(pr)
         if body.get("push"):
             try:
                 try:
@@ -2487,6 +2653,37 @@ def suggest_commits(pid, folder, body, s):
     if left:
         commits[-1]["files"] += left
     return 200, {"commits": commits, "by": seat["name"]}
+
+
+def backup_repos(pid, body):
+    """One file per linked Git repo with its whole history (`git bundle --all`), in a folder you choose.
+    Restore anywhere with: git clone <file>.bundle"""
+    dest = Path(str(body.get("dest") or "")).expanduser()
+    if not str(body.get("dest") or "").strip() or not dest.is_dir():
+        return 400, {"error": "Choose an existing folder for the backup (an encrypted drive is best)."}
+    pr = load_project(pid)
+    made, errors = [], []
+    for lf in pr.get("linked_folders", []):
+        root = Path(lf["path"])
+        if not (root / ".git").exists():
+            continue
+        name = re.sub(r"[^\w.\-]+", "_", root.name) or "repo"
+        out = dest / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}.bundle"
+        try:
+            git(["bundle", "create", str(out), "--all"], root, timeout=600)
+            git(["bundle", "verify", str(out)], root, timeout=300)
+            made.append({"folder": str(root), "file": str(out), "size": out.stat().st_size})
+        except (ValueError, OSError) as e:
+            errors.append(f"{root.name}: {str(e)[-300:]}")
+    if not made and not errors:
+        return 400, {"error": "This project has no Git repository to back up."}
+    with LOCK:
+        pr = load_project(pid)
+        pr["backup_dir"] = str(dest)
+        if made:
+            pr["last_backup"] = time.time()
+        save_project(pr)
+    return 200, {"made": made, "errors": errors}
 
 
 def check_tasks(pid, s):
@@ -3211,6 +3408,10 @@ def guest_public(g, port=None):
     out["expires"] = g.get("expires", 0)
     out["expired"] = bool(g.get("expires") and time.time() > g["expires"])
     out["allow_copy"] = bool(g.get("allow_copy"))
+    out["can_edit"] = bool(g.get("can_edit"))
+    out["rounds_per_day"] = int(g.get("rounds_per_day", 20))
+    out["rounds_left"] = teammate_rounds_left(g)
+    out["team_role"] = g.get("team_role", "")
     out["path"] = f"/g/{g['token']}"
     return out
 
@@ -3358,6 +3559,13 @@ def shared_api(method, rest, query, body):
         st["entry"] = shared_public(next((y for y in load_shared() if y["id"] == x["id"]), x))
         st["offline"] = False
         return 200, st
+    if len(rest) >= 2 and rest[1] in TEAMMATE_ROUTES:
+        path = "/".join(urllib.parse.quote(x) for x in rest[1:])
+        qs = urllib.parse.urlencode({k: v[0] for k, v in query.items()})
+        try:
+            return remote_gapi(x, method, path + (("?" + qs) if qs else ""), body if method == "POST" else None, timeout=30)
+        except Offline:
+            return 502, {"error": "No connection to their computer right now. Try again when it's back."}
     if rest[1:] in (["message"], ["request"]) and method == "POST":
         try:
             code, j = remote_gapi(x, "POST", rest[1], body)
@@ -3426,6 +3634,8 @@ def host_guest_api(method, parts, query, body, s):
              "pid": body["project"], "sid": "" if whole else body["session"], "role": "viewer", "knowledge_ok": False,
              "requests": {"participate": False, "knowledge": False}, "revoked": False, "created": time.time(),
              "expires": time.time() + dur if dur else 0, "allow_copy": bool(body.get("allow_copy"))}
+        if body.get("role") in ("participant", "teammate"):
+            g["role"] = body["role"]
         with LOCK:
             gs = load_guests()
             gs.append(g)
@@ -3435,7 +3645,7 @@ def host_guest_api(method, parts, query, body, s):
         gid = parts[1]
         if method == "PUT":
             def apply(g):
-                if body.get("role") in ("viewer", "participant"):
+                if body.get("role") in ("viewer", "participant", "teammate"):
                     g["role"] = body["role"]
                     g["requests"]["participate"] = False
                 if "knowledge_ok" in body:
@@ -3447,6 +3657,12 @@ def host_guest_api(method, parts, query, body, s):
                     g["revoked"] = bool(body["revoked"])
                 if "allow_copy" in body:
                     g["allow_copy"] = bool(body["allow_copy"])
+                if "can_edit" in body:
+                    g["can_edit"] = bool(body["can_edit"])
+                if "rounds_per_day" in body:
+                    g["rounds_per_day"] = max(0, min(500, int(body["rounds_per_day"] or 0)))
+                if "team_role" in body:
+                    g["team_role"] = str(body["team_role"] or "").strip()[:60]
                 if body.get("duration") in GUEST_DURATIONS:
                     d = GUEST_DURATIONS[body["duration"]]
                     g["expires"] = time.time() + d if d else 0
@@ -3482,6 +3698,8 @@ def guest_state(g, since, table=""):
             who, kind, prov = s.get("display_name") or "Host", "host", ""
         elif m["role"] == "guest":
             who, kind, prov = m.get("name", "Guest"), "guest", ""
+        elif m["role"] == "note":
+            who, kind, prov = "📨 " + m.get("name", ""), "note", ""
         else:
             st = seats.get(m.get("seat_id"), {})
             who, kind, prov = m.get("name") or st.get("name", "AI"), "seat", st.get("provider", "")
@@ -3490,7 +3708,8 @@ def guest_state(g, since, table=""):
             content += "\n\n" + "\n".join(f"**?** {q['question']}" + (f" ({' / '.join(q['options'])})" if q.get("options") else "")
                                            for q in m["questions"])
         msgs.append({"id": m["id"], "kind": kind, "name": who, "provider": prov, "content": content,
-                     "ts": m.get("ts", 0), "tag": m.get("tag", ""), "color": seats.get(m.get("seat_id"), {}).get("color", "")})
+                     "ts": m.get("ts", 0), "tag": m.get("tag", "") or (f"note from «{m.get('from_title', '')}»" if kind == "note" else ""),
+                     "color": seats.get(m.get("seat_id"), {}).get("color", ""), "teammate": bool(m.get("teammate"))})
     out = {"guest": {"name": g["name"], "role": g["role"], "knowledge_ok": g["knowledge_ok"], "requests": g["requests"],
                      "scope": "table" if g.get("sid") else "project", "expires": g.get("expires", 0),
                      "allow_copy": bool(g.get("allow_copy"))},
@@ -3499,7 +3718,175 @@ def guest_state(g, since, table=""):
            "tables": guest_tables(g), "table": sid, "host": s.get("display_name") or "Host"}
     if g["knowledge_ok"]:
         out["knowledge"] = [k["name"] for k in list_knowledge(g["pid"]) if k["enabled"]]
+    if g.get("role") == "teammate":
+        r = RUNS.get(sid) or {}
+        out["run"] = {"running": bool(r.get("running")), "step": r.get("step", ""), "by": r.get("started_by", "")}
+        out["teammate"] = {"can_edit": bool(g.get("can_edit")), "rounds_left": teammate_rounds_left(g),
+                           "team_role": g.get("team_role", ""), "ai_off": bool(ai_off_for(g["pid"], sid))}
+        ov = p.get("overview") or {}
+        out["tasks"] = [t for t in ov.get("user_tasks", []) if t.get("for") == g["name"]][-40:]
+        out["commit_requests"] = [c for c in ov.get("commit_requests", []) if c.get("by") == g["name"]][-10:]
+        out["has_code"] = any(Path(lf["path"]).is_dir() for lf in p.get("linked_folders", []) if lf.get("enabled", True))
     return out
+
+
+def teammate_rounds_left(g):
+    used = (g.get("rounds") or {}).get(time.strftime("%Y-%m-%d"), 0)
+    return max(0, int(g.get("rounds_per_day", 20)) - used)
+
+
+TEAMMATE_ROUTES = {"round", "stop", "code", "note", "task", "commit-request"}
+CODE_SKIP_DIRS = {".git", ".ondari", ".roundtable", "node_modules", "bin", "obj", "dist", "build", "__pycache__", ".venv",
+                  "venv", "Library", "Temp", ".idea", ".vs", ".next", "coverage"}
+
+
+def _teammate_folder(g, query):
+    """The linked code folder a teammate asks about, by index. Read-only use only."""
+    folders = [Path(lf["path"]) for lf in load_project(g["pid"]).get("linked_folders", [])
+               if lf.get("enabled", True) and Path(lf["path"]).is_dir()]
+    try:
+        i = int((query.get("folder") or ["0"])[0] or 0)
+        return folders[i].resolve()
+    except (ValueError, IndexError):
+        return None
+
+
+def _inside(root, rel):
+    try:
+        f = (root / str(rel).replace("\\", "/").lstrip("/")).resolve()
+    except (OSError, ValueError):
+        return None
+    if f != root and root not in f.parents:
+        return None
+    if any(part.startswith(".") or part in CODE_SKIP_DIRS for part in f.relative_to(root).parts):
+        return None   # no .git, .env, node_modules…
+    return f
+
+
+def teammate_api(g, method, rest, query, body):
+    pid = g["pid"]
+    if rest == ["round"] and method == "POST":
+        sid = guest_table(g, str(body.get("table") or ""))
+        if not sid:
+            return 400, {"error": "Choose a round table first."}
+        if teammate_rounds_left(g) <= 0:
+            return 429, {"error": "You've used today's rounds. Ask the host for more, or try again tomorrow."}
+        seats = [x["id"] for x in load_settings()["seats"] if x["enabled"]]
+        mode = body.get("mode") if body.get("mode") in ("round", "quick", "independent", "debate", "team") else "round"
+        code, r = start_round(pid, sid, {"seats": seats, "mode": mode, "synth": "",
+                                         "allow_edits": bool(body.get("allow_edits")) and bool(g.get("can_edit")),
+                                         "started_by": g["name"]})
+        if code == 200:
+            day = time.strftime("%Y-%m-%d")
+            update_guest(g["id"], lambda x: x.__setitem__("rounds", {day: (x.get("rounds") or {}).get(day, 0) + 1}))
+        return code, r
+    if rest == ["stop"] and method == "POST":
+        sid = guest_table(g, str(body.get("table") or ""))
+        r = RUNS.get(sid)
+        if r and r.get("running"):
+            r["stop"] = True
+            r["step"] = f"Stopping after the current answer ({g['name']} asked)…"
+        return 200, {"ok": True}
+    if rest == ["note"] and method == "POST":
+        frm = guest_table(g, str(body.get("table") or ""))
+        to = resolve_table(pid, body.get("to"))
+        if g.get("sid") and (not to or to["id"] not in {t["id"] for t in guest_tables(g)}):
+            return 403, {"error": "You can only leave notes in tables shared with you."}
+        return create_note(pid, frm, body.get("to"), body.get("text"), g["name"], "guest", bool(body.get("wake")))
+    if rest == ["task"] and method == "POST":
+        tid = str(body.get("id", ""))
+        with LOCK:
+            pr = load_project(pid)
+            t = next((t for t in (pr.get("overview") or {}).get("user_tasks", []) if t["id"] == tid and t.get("for") == g["name"]), None)
+            if not t:
+                return 404, {"error": "That task isn't yours."}
+            t.update(done=bool(body.get("done")), done_at=time.time(), done_by=g["name"] if body.get("done") else "")
+            save_project(pr)
+        return 200, {"ok": True}
+    if rest == ["commit-request"] and method == "POST":
+        msg = str(body.get("message") or "").strip()[:2000]
+        if not msg:
+            return 400, {"error": "Write what the commit is about."}
+        req = {"id": new_id(), "by": g["name"], "message": msg, "note": str(body.get("note") or "").strip()[:1000],
+               "at": time.time(), "status": "open"}
+        with LOCK:
+            pr = load_project(pid)
+            pr.setdefault("overview", {}).setdefault("commit_requests", []).append(req)
+            pr["overview"]["commit_requests"] = pr["overview"]["commit_requests"][-50:]
+            save_project(pr)
+        return 200, req
+    if rest[0] == "code" and method == "GET":
+        return teammate_code(g, rest[1:], query)
+    return 404, {"error": "not found"}
+
+
+def teammate_code(g, rest, query):
+    """Read-only look at the project's code for a teammate: files, recent commits and uncommitted changes."""
+    pr = load_project(g["pid"])
+    folders = [lf for lf in pr.get("linked_folders", []) if lf.get("enabled", True) and Path(lf["path"]).is_dir()]
+    if rest == ["folders"]:
+        return 200, {"folders": [{"index": i, "name": Path(lf["path"]).name, "git": (Path(lf["path"]) / ".git").exists()}
+                                 for i, lf in enumerate(folders)]}
+    root = _teammate_folder(g, query)
+    if not root:
+        return 404, {"error": "This project has no code folder."}
+    if rest == ["tree"]:
+        files = []
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d not in CODE_SKIP_DIRS)
+            for fn in sorted(filenames):
+                if fn.startswith("."):
+                    continue
+                f = Path(dirpath) / fn
+                try:
+                    files.append({"path": f.relative_to(root).as_posix(), "size": f.stat().st_size})
+                except OSError:
+                    pass
+                if len(files) >= 4000:
+                    return 200, {"files": files, "truncated": True}
+        return 200, {"files": files}
+    if rest == ["file"]:
+        f = _inside(root, (query.get("path") or [""])[0])
+        if not f or not f.is_file():
+            return 404, {"error": "No such file."}
+        data = f.read_bytes()[:400_000]
+        if b"\x00" in data[:8000]:
+            return 200, {"path": f.relative_to(root).as_posix(), "binary": True, "size": f.stat().st_size}
+        return 200, {"path": f.relative_to(root).as_posix(), "content": data.decode("utf-8", "replace"),
+                     "truncated": f.stat().st_size > 400_000}
+    if not (root / ".git").exists():
+        return 404, {"error": "This folder isn't a Git repository."}
+    if rest == ["changes"]:
+        return 200, {"changes": [c for c in git_changes(root) if _inside(root, c["path"])]}
+    if rest == ["diff"]:
+        path = (query.get("path") or [""])[0]
+        if not _inside(root, path) or path not in {c["path"] for c in git_changes(root)}:
+            return 404, {"error": "No changes for that file."}
+        try:
+            d = git(["diff", "HEAD", "--", path], root, timeout=60)
+        except ValueError:
+            d = ""
+        if not d.strip():
+            f = root / path
+            d = ("(new file)\n" + f.read_text(encoding="utf-8", errors="replace")[:60000]) if f.is_file() else "(no text diff)"
+        return 200, {"diff": d[:120000]}
+    if rest == ["log"]:
+        try:
+            raw = git(["log", "-n", "40", "--date=iso", "--pretty=format:%H%x1f%an%x1f%ad%x1f%s"], root, timeout=30)
+        except ValueError:
+            raw = ""
+        return 200, {"log": [dict(zip(("sha", "author", "date", "subject"), l.split("\x1f"))) for l in raw.splitlines() if l]}
+    if rest == ["commit"]:
+        sha = (query.get("sha") or [""])[0]
+        if not re.fullmatch(r"[0-9a-f]{7,40}", sha):
+            return 400, {"error": "bad commit"}
+        try:
+            d = git(["show", "--stat", "--patch", "--format=%H%n%an%n%ad%n%n%B", sha, "--",
+                     ":(exclude).env*", ":(exclude)**/.env*"], root, timeout=60)
+        except ValueError as e:
+            return 404, {"error": str(e)[:300]}
+        return 200, {"show": d[:150000]}
+    return 404, {"error": "not found"}
 
 
 def guest_api(method, tok, rest, query, body):
@@ -3512,6 +3899,10 @@ def guest_api(method, tok, rest, query, body):
         update_guest(g["id"], lambda x: x.__setitem__("last_seen", time.time()))
     if rest == ["state"] and method == "GET":
         return 200, guest_state(g, float(query.get("since", ["0"])[0] or 0), query.get("table", [""])[0])
+    if rest and (rest[0] in TEAMMATE_ROUTES):
+        if g.get("role") != "teammate":
+            return 403, {"error": "Only teammates can do this. Ask the host."}
+        return teammate_api(g, method, rest, query, body)
     if rest == ["snapshot"] and method == "GET":
         # Everything this guest can see, for their own Ondari to keep a copy. Only when the host allows it.
         if not g.get("allow_copy"):
@@ -3534,7 +3925,7 @@ def guest_api(method, tok, rest, query, body):
         update_guest(g["id"], lambda x: x["requests"].__setitem__(kind, True))
         return 200, {"ok": True}
     if rest == ["message"] and method == "POST":
-        if g["role"] != "participant":
+        if g["role"] not in ("participant", "teammate"):
             return 403, {"error": "You can read this round table. Ask the host to let you participate."}
         text = (body.get("content") or "").strip()
         if not text:
@@ -3548,6 +3939,8 @@ def guest_api(method, tok, rest, query, body):
         if not sid:
             return 400, {"error": "Choose a round table first."}
         msg = {"id": new_id(), "role": "guest", "guest_id": g["id"], "name": g["name"], "content": text, "ts": time.time()}
+        if g.get("role") == "teammate":
+            msg["teammate"] = True
         with LOCK:
             sess = load_session(g["pid"], sid)
             sess["messages"].append(msg)
@@ -3606,8 +3999,8 @@ class GuestHandler(BaseHTTPRequestHandler):
         parts = [x for x in url.path.split("/") if x]
         if method == "GET" and len(parts) == 2 and parts[0] == "g":
             return self._send(200, (STATIC / "guest.html").read_bytes(), "text/html; charset=utf-8", csp=GUEST_CSP)
-        if method == "GET" and parts == ["i18n.js"]:
-            return self._send(200, (STATIC / "i18n.js").read_bytes(), "text/javascript; charset=utf-8")
+        if method == "GET" and parts in (["i18n.js"], ["teammate.js"]):
+            return self._send(200, (STATIC / parts[0]).read_bytes(), "text/javascript; charset=utf-8")
         if method == "GET" and len(parts) == 2 and parts[0] == "icons":
             f = (STATIC / "icons" / safe_name(parts[1]))
             if f.suffix == ".png" and f.is_file():
@@ -4396,6 +4789,7 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
         parts = [p for p in url.path[len("/api/"):].split("/") if p]
         if self.remote and (parts[:1] in (["quit"], ["phone"], ["connections"], ["browse"], ["pick-file"], ["pick-folder"])
+                            or (parts[:1] == ["projects"] and parts[2:3] == ["backup"])
                             or (len(parts) == 3 and parts[2] in ("handoff", "open-folder"))):
             return self._send(403, {"error": "Only on the laptop itself."})
         try:

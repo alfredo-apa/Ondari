@@ -9,20 +9,22 @@
 5. [Who goes first](#who-goes-first)
 6. [Talking to the table](#talking-to-the-table)
 7. [You on the team: decisions and tasks](#you-on-the-team-decisions-and-tasks)
-8. [Letting the AIs edit files](#letting-the-ais-edit-files)
-9. [Committing](#committing)
-10. [Code: GitHub and local folders](#code-github-and-local-folders)
-11. [Images and documents](#images-and-documents)
-12. [Knowledge files](#knowledge-files)
-13. [Projects and tables without AIs](#projects-and-tables-without-ais)
-14. [Continue in Claude Code or Codex](#continue-in-claude-code-or-codex)
-15. [Importing](#importing)
-16. [Seats: adding more AIs](#seats-adding-more-ais)
-17. [Phone, guests and connections](#phone-guests-and-connections)
-18. [Shared with me](#shared-with-me)
-19. [Saving your usage limits](#saving-your-usage-limits)
-20. [Autosave and where your data lives](#autosave-and-where-your-data-lives)
-21. [Updating](#updating)
+8. [Notes between tables](#notes-between-tables)
+9. [Letting the AIs edit files](#letting-the-ais-edit-files)
+10. [Committing](#committing)
+11. [Code: GitHub and local folders](#code-github-and-local-folders)
+12. [Backing up a repo](#backing-up-a-repo)
+13. [Images and documents](#images-and-documents)
+14. [Knowledge files](#knowledge-files)
+15. [Projects and tables without AIs](#projects-and-tables-without-ais)
+16. [Continue in Claude Code or Codex](#continue-in-claude-code-or-codex)
+17. [Importing](#importing)
+18. [Seats: adding more AIs](#seats-adding-more-ais)
+19. [Phone, guests and connections](#phone-guests-and-connections)
+20. [Shared with me](#shared-with-me)
+21. [Saving your usage limits](#saving-your-usage-limits)
+22. [Autosave and where your data lives](#autosave-and-where-your-data-lives)
+23. [Updating](#updating)
 
 ## Setup
 
@@ -153,6 +155,20 @@ tasks show who closed them and why. Untick one to reopen it. A guest can't close
 **Team roles** (Project settings → General) give each AI a focus, for example *Claude: builder* and *ChatGPT:
 reviewer*. Every AI sees the whole team's roles, and Team up uses them when splitting the work.
 
+## Notes between tables
+
+Round tables of the same project can pass short messages to each other, so a decision in one table reaches the
+others without copying whole conversations.
+
+- **📨 Note** in a table's bar: pick the other table and write the note. It appears in that table as a note *from*
+  this one, and that table's AIs read it in their next round. Tick **Ask that table to answer now** to start a
+  read-only round there right away.
+- The AIs know the other tables of the project by name and can leave a note for one when something matters to it
+  (they write it in their answer; you see "📨 Left a note for «…»" under their message). A note from an AI never
+  starts a round by itself, so tables can't keep each other busy.
+- **Notes between tables** in the Overview lists the open notes. Tick one when it's been handled.
+- Teammates can send notes to the tables they can see.
+
 ## Letting the AIs edit files
 
 **Let them edit files** (under the message box) is remembered per project. When it's off, every AI is read-only.
@@ -177,6 +193,10 @@ Nothing is committed unless you click. Ondari runs Git itself; the AIs only sugg
 - **Push after committing** appears when the repo has a remote.
 - If Git doesn't know your name and email yet, the dialog shows the two commands to run once.
 - The `.ondari` autosave copy is never part of a commit.
+- Files that look like they hold passwords or keys (`.env`, `*.pem`, `*.key`, `credentials…`, `secrets…`,
+  `appsettings.Production.json` and similar) start **unticked**, marked *may hold secrets*. Add them to `.gitignore`.
+- A teammate's **Ask to commit** request appears under **Commit requests** in the Overview. **Review & commit** opens
+  this window with their message, and the commit records them with a `Requested-by:` line; **Dismiss** closes it.
 
 ## Code: GitHub and local folders
 
@@ -186,6 +206,14 @@ In Project settings → Code:
 - **Link a folder** that's already on your computer. **Pull** runs `git pull --ff-only`.
 - **File patterns** limit which files count. `bin`, `obj`, `node_modules`, Unity's `Library` and `Temp` and similar
   folders are always skipped.
+
+## Backing up a repo
+
+Project settings → Code → **Back up repo → Back up now…**: pick a folder (an external or encrypted drive, for
+example) and Ondari saves every linked Git repo, with its whole history and all branches, as one `.bundle` file and
+checks it. The Code tab shows when the last backup was made. To restore, run `git clone <file>.bundle`.
+
+This is useful when a project must stay off GitHub: your history then lives in more than one place.
 
 ## Images and documents
 
