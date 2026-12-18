@@ -603,8 +603,9 @@ class AITaskLists(unittest.TestCase):
 
     def test_an_ai_adds_its_own_task_and_one_for_another_ai(self):
         add_message(self.pid, self.sid, "user", "Plan the rounding work")
+        other = self.b["name"]
         reply = ('Plan ready.\n```tasks\n[{"task": "Write the rounding tests", "for": "me"},'
-                 f' {{"task": "Review the totals query", "for": "{self.b['name']}"}},'
+                 f' {{"task": "Review the totals query", "for": "{other}"}},'
                  ' {"task": "Choose the rounding rule"}]\n```')
         with Patch(srv, "call_model", FakeModel(reply)):
             srv.speak(self.pid, self.sid, {"seat": self.a["id"]}, self.s)
@@ -625,7 +626,8 @@ class AITaskLists(unittest.TestCase):
         code, t = api("POST", f"projects/{self.pid}/tasks", {"task": "Draft the API contract", "ai": self.a["id"]})
         self.assertEqual((code, t["ai"], t["for"]), (200, self.a["id"], self.a["name"]))
         add_message(self.pid, self.sid, "user", "Go ahead")
-        reply = f'Here is the contract.\n```tasks_done\n[{{"id": "{t['id'][:6]}", "status": "done"}}]\n```'
+        tid = t["id"][:6]
+        reply = f'Here is the contract.\n```tasks_done\n[{{"id": "{tid}", "status": "done"}}]\n```'
         with Patch(srv, "call_model", FakeModel(reply)):
             srv.speak(self.pid, self.sid, {"seat": self.a["id"]}, self.s)
         self.assertTrue(self.tasks()[-1]["done"])
@@ -638,7 +640,8 @@ class AITaskLists(unittest.TestCase):
         sess["messages"].append({"id": srv.new_id(), "role": "guest", "guest_id": "nobody", "name": "Visitor",
                                  "content": "both are done", "ts": time.time()})
         srv.write_json(srv.session_path(self.pid, self.sid), sess)
-        reply = f'```tasks_done\n[{{"id": "{mine['id'][:6]}"}}, {{"id": "{its['id'][:6]}"}}]\n```'
+        m6, i6 = mine["id"][:6], its["id"][:6]
+        reply = f'```tasks_done\n[{{"id": "{m6}"}}, {{"id": "{i6}"}}]\n```'
         with Patch(srv, "call_model", FakeModel("Ok\n" + reply)):
             srv.speak(self.pid, self.sid, {"seat": self.a["id"]}, self.s)
         state = {t["id"]: t["done"] for t in self.tasks()}
