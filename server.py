@@ -637,9 +637,15 @@ def build_project_context(pid, settings, seat=None, inline_code=True, current_si
                    + "\n".join(f"- {m['name']}" + (f": {m['team_role']}" if m.get("team_role") else "") for m in mates)
                    + "\nTo give one of them a task, add \"for\": \"<their name>\" to that task in the tasks block; without "
                      "\"for\" the task goes to the user.\n")
+    if seat and not p.get("ai_off"):
+        mine = [t for t in open_tasks if t.get("ai") == seat["id"]]
+        header += ("\n## Your own task list (" + seat["name"] + ")\n"
+                   + ("\n".join(f"- [open] (id {t['id'][:6]}) {t['task']}" + (f" — {t['why']}" if t.get("why") else "")
+                                + f" (from {t.get('by', '?')})" for t in mine) + "\n" if mine else "Empty.\n")
+                   + AI_TASKS_GUIDE)
     if open_tasks or done_tasks:
-        header += ("\n## The team's tasks\n" + "\n".join(f"- [open] (id {t['id'][:6]}) {t['task']} (for {t.get('for') or 'the user'}, from {t.get('by', '?')})" for t in open_tasks)
-                   + ("\n" if open_tasks else "") + "\n".join(f"- [done] {t['task']}" for t in done_tasks) + "\n")
+        header += ("\n## The team's tasks\n" + "\n".join(f"- [open] (id {t['id'][:6]}) {t['task']} (for {task_owner(t)}, from {t.get('by', '?')})" for t in open_tasks)
+                   + ("\n" if open_tasks else "") + "\n".join(f"- [done] {t['task']} ({task_owner(t)})" for t in done_tasks) + "\n")
         if open_tasks:
             header += TASKS_DONE_GUIDE
     others = [t for t in project_tables(pid) if t["id"] != (current_sid or "")][:30]
@@ -748,10 +754,27 @@ def user_role_block(settings, proj):
 
 TASKS_RE = re.compile(r"```tasks\s*(\[.*?\])\s*```", re.S)
 TASKS_DONE_RE = re.compile(r"```tasks_done\s*(\[.*?\])\s*```", re.S)
+AI_TASKS_GUIDE = (
+    "Keep this list for work you take on beyond this message: when you commit to something for later (\"next round I'll "
+    "write the tests\", something that waits for a decision or for another AI), add it at the very end of your message "
+    "with \"for\": \"me\" in the tasks block:\n"
+    "```tasks\n[{\"task\": \"Write the rounding tests\", \"why\": \"After the user picks the rounding rule\", \"for\": \"me\"}]\n```\n"
+    "To hand work to another AI at the table, use its name in \"for\" (for example \"Codex\"). Work through your open "
+    "tasks when they're ready, and close each one with the tasks_done block when it's finished. Don't add tasks for "
+    "what you finish in this same message, and don't repeat open ones.\n")
+
+
+def task_owner(t):
+    """Who a task is for, as the AIs read it."""
+    if t.get("ai"):
+        return f"{t.get('for') or 'an AI'} (AI)"
+    return t.get("for") or "the user"
+
+
 TASKS_DONE_GUIDE = (
-    "When the conversation or the project files show that one of the user's open tasks above is finished "
-    "(the user says so, reports the result, or you can see it done, for example a decision already recorded), "
-    "or it no longer applies, close it at the very end of your message in exactly this format (valid JSON):\n"
+    "When the conversation or the project files show that one of the open tasks above is finished "
+    "(the person says so, reports the result, you finished it yourself, or you can see it done, for example a decision "
+    "already recorded), or it no longer applies, close it at the very end of your message in exactly this format (valid JSON):\n"
     "```tasks_done\n[{\"id\": \"a1b2c3\", \"status\": \"done\", \"note\": \"Approved in this table\"}]\n```\n"
     "status is \"done\" or \"dropped\". Only close a task when you have clear evidence; if unsure, ask the user.\n")
 
@@ -775,7 +798,7 @@ def extract_tasks_done(text):
     return (text[:m.start()] + text[m.end():]).strip(), out[:10]
 
 
-def close_tasks(pid, closes, by, sid="", only_for=None):
+def close_tasks(pid, closes, by, sid="", only_for=None, allow_ai=True):
     """Mark the user's tasks done (or dropped) by id prefix. Returns the tasks that changed."""
     if not closes:
         return []
@@ -787,7 +810,8 @@ def close_tasks(pid, closes, by, sid="", only_for=None):
             if len(c["id"]) < 4:
                 continue
             hits = [t for t in lst if not t.get("done") and t["id"].startswith(c["id"])
-                    and (only_for is None or t.get("for", "") == only_for)]
+                    and (only_for is None or (t.get("for", "") == only_for and not t.get("ai"))
+                         or (allow_ai and t.get("ai")))]
             if len(hits) != 1:
                 continue
             t = hits[0]
@@ -908,7 +932,7 @@ def extract_tasks(text):
            for t in (raw if isinstance(raw, list) else []) if isinstance(t, dict) and str(t.get("task", "")).strip()]
     if not out:
         return text, []
-    return (text[:m.start()] + text[m.end():]).strip(), out[:3]
+    return (text[:m.start()] + text[m.end():]).strip(), out[:5]
 
 
 QUESTIONS_RE = re.compile(r"```questions\s*(\[.*?\])\s*```", re.S)
@@ -1771,6 +1795,9 @@ def api(method, parts, query, body):
                 pr = load_project(pid)
                 t = {"id": new_id(), "task": str(body.get("task", "")).strip()[:300], "why": "", "by": "You",
                      "at": time.time(), "done": False}
+                ai = next((x for x in load_settings()["seats"] if x["id"] == body.get("ai")), None)
+                if ai:
+                    t["for"], t["ai"] = ai["name"], ai["id"]
                 if t["task"]:
                     pr.setdefault("overview", {}).setdefault("user_tasks", []).append(t)
                 save_project(pr)
@@ -2405,22 +2432,29 @@ def speak(pid, sid, body, s):
     text, notes = extract_notes(text)
     last_person = next((m for m in reversed(msgs) if m["role"] not in ("seat", "note")), None)
     # A guest can't close your tasks by telling an AI they're done; a teammate can only close their own.
+    # The AIs' own tasks can always be closed by an AI; people's tasks follow the rules above.
     if not closes:
         closed = []
     elif last_person and last_person["role"] == "guest":
         gx = next((x for x in load_guests() if x["id"] == last_person.get("guest_id")), None)
-        closed = close_tasks(pid, closes, seat["name"], sid, only_for=gx["name"]) \
-            if gx and gx.get("role") == "teammate" and guest_live(gx) else []
+        mate = gx and gx.get("role") == "teammate" and guest_live(gx)
+        closed = close_tasks(pid, closes, seat["name"], sid, only_for=gx["name"] if mate else "\0nobody")
     else:
         closed = close_tasks(pid, closes, seat["name"], sid)
     if tasks:
         names = {m["name"].lower(): m["name"] for m in project_teammates(pid)}
+        ais = {x["name"].lower(): x for x in s["seats"]}
         with LOCK:
             pr = load_project(pid)
             lst = pr.setdefault("overview", {}).setdefault("user_tasks", [])
             known = {(t["task"].lower(), t.get("for", "")) for t in lst if not t.get("done")}
             for t in tasks:
-                t["for"] = names.get(t.get("for", "").lower(), "")   # unknown names go to the user
+                who = t.get("for", "").strip().lower()
+                ai = seat if who in ("me", "self", "myself", "you", seat["name"].lower()) else ais.get(who)
+                if ai:
+                    t["for"], t["ai"] = ai["name"], ai["id"]
+                else:
+                    t["for"] = names.get(who, "")   # unknown names go to the user
                 if (t["task"].lower(), t["for"]) not in known:
                     lst.append({"id": new_id(), **t, "by": seat["name"], "at": time.time(), "session": sid, "done": False})
             save_project(pr)
@@ -3151,7 +3185,7 @@ def context_md(pid, sid=None, for_handoff=False):
         out.append("## Decisions the user made (follow them)\n" + "\n".join(f"- {d['q']} → {d['a']}" for d in ov["decisions"][-60:]) + "\n")
     tasks = [t for t in ov.get("user_tasks", []) if not t.get("done")]
     if tasks:
-        out.append("## The user's open tasks\n" + "\n".join(f"- {t['task']} (from {t.get('by', '?')})" for t in tasks) + "\n")
+        out.append("## Open tasks\n" + "\n".join(f"- {t['task']} (for {task_owner(t)}, from {t.get('by', '?')})" for t in tasks) + "\n")
     if p.get("instructions"):
         out.append("## Project instructions\n" + p["instructions"].strip() + "\n")
     sdir = project_dir(pid) / "sessions"
@@ -3724,7 +3758,7 @@ def guest_state(g, since, table=""):
         out["teammate"] = {"can_edit": bool(g.get("can_edit")), "rounds_left": teammate_rounds_left(g),
                            "team_role": g.get("team_role", ""), "ai_off": bool(ai_off_for(g["pid"], sid))}
         ov = p.get("overview") or {}
-        out["tasks"] = [t for t in ov.get("user_tasks", []) if t.get("for") == g["name"]][-40:]
+        out["tasks"] = [t for t in ov.get("user_tasks", []) if t.get("for") == g["name"] and not t.get("ai")][-40:]
         out["commit_requests"] = [c for c in ov.get("commit_requests", []) if c.get("by") == g["name"]][-10:]
         out["has_code"] = any(Path(lf["path"]).is_dir() for lf in p.get("linked_folders", []) if lf.get("enabled", True))
     return out
@@ -3797,7 +3831,7 @@ def teammate_api(g, method, rest, query, body):
         tid = str(body.get("id", ""))
         with LOCK:
             pr = load_project(pid)
-            t = next((t for t in (pr.get("overview") or {}).get("user_tasks", []) if t["id"] == tid and t.get("for") == g["name"]), None)
+            t = next((t for t in (pr.get("overview") or {}).get("user_tasks", []) if t["id"] == tid and t.get("for") == g["name"] and not t.get("ai")), None)
             if not t:
                 return 404, {"error": "That task isn't yours."}
             t.update(done=bool(body.get("done")), done_at=time.time(), done_by=g["name"] if body.get("done") else "")

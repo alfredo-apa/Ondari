@@ -155,7 +155,12 @@ tasks show who closed them and why. Untick one to reopen it. A guest can't close
 **Team roles** (Project settings → General) give each AI a focus, for example *Claude: builder* and *ChatGPT:
 reviewer*. Every AI sees the whole team's roles, and Team up uses them when splitting the work.
 
-The tasks in the Overview are grouped by person: yours first, then each teammate's, then **Recently done**. Click a
+Each AI also keeps **its own task list**. When an AI says it will do something later (after a decision, in the
+next round, once another AI finishes), it adds that to its list; it can also hand a task to another AI by name. The
+AIs see their own list in every round, work through it, and tick tasks off when they're done. You can add a task for
+an AI yourself: write it under **Add a task** and pick the AI instead of *For me*.
+
+The tasks in the Overview are grouped: yours first, then each teammate's, then each AI's, then **Recently done**. Click a
 group's name to fold or unfold it, or use ⊞ / ⊟ to expand or fold them all. Every section of the Overview folds the
 same way, and Ondari remembers what you folded for each project.
 

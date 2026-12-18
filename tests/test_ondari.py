@@ -590,6 +590,62 @@ class Teammates(unittest.TestCase):
         self.assertIn("print", r["content"])
 
 
+class AITaskLists(unittest.TestCase):
+    """Each AI keeps its own task list: it adds work for later, hands work to another AI, and closes what it finished."""
+
+    def setUp(self):
+        self.pid, self.sid = new_project("AI tasks")
+        self.s = srv.load_settings()
+        self.a, self.b = self.s["seats"][0], self.s["seats"][1]
+
+    def tasks(self):
+        return srv.load_project(self.pid)["overview"]["user_tasks"]
+
+    def test_an_ai_adds_its_own_task_and_one_for_another_ai(self):
+        add_message(self.pid, self.sid, "user", "Plan the rounding work")
+        reply = ('Plan ready.\n```tasks\n[{"task": "Write the rounding tests", "for": "me"},'
+                 f' {{"task": "Review the totals query", "for": "{self.b['name']}"}},'
+                 ' {"task": "Choose the rounding rule"}]\n```')
+        with Patch(srv, "call_model", FakeModel(reply)):
+            srv.speak(self.pid, self.sid, {"seat": self.a["id"]}, self.s)
+        by_task = {t["task"]: t for t in self.tasks()}
+        self.assertEqual((by_task["Write the rounding tests"]["ai"], by_task["Write the rounding tests"]["for"]), (self.a["id"], self.a["name"]))
+        self.assertEqual(by_task["Review the totals query"]["ai"], self.b["id"])
+        self.assertNotIn("ai", by_task["Choose the rounding rule"], "a task without 'for' is still the user's")
+        # The other AI sees it in its own list, and every AI sees the team's tasks with owners
+        with Patch(srv, "call_model", FakeModel("Ok")) as fm:
+            srv.speak(self.pid, self.sid, {"seat": self.b["id"]}, self.s)
+        system = fm.calls[0]["system"]
+        own = system.split(f"## Your own task list ({self.b['name']})")[1].split("Keep this list")[0]
+        self.assertIn("Review the totals query", own)
+        self.assertNotIn("Write the rounding tests", own)
+        self.assertIn(f"(for {self.a['name']} (AI)", system)
+
+    def test_an_ai_closes_its_task_and_you_can_add_one_for_an_ai(self):
+        code, t = api("POST", f"projects/{self.pid}/tasks", {"task": "Draft the API contract", "ai": self.a["id"]})
+        self.assertEqual((code, t["ai"], t["for"]), (200, self.a["id"], self.a["name"]))
+        add_message(self.pid, self.sid, "user", "Go ahead")
+        reply = f'Here is the contract.\n```tasks_done\n[{{"id": "{t['id'][:6]}", "status": "done"}}]\n```'
+        with Patch(srv, "call_model", FakeModel(reply)):
+            srv.speak(self.pid, self.sid, {"seat": self.a["id"]}, self.s)
+        self.assertTrue(self.tasks()[-1]["done"])
+        self.assertEqual(self.tasks()[-1]["done_by"], self.a["name"])
+
+    def test_a_guest_message_cannot_close_your_tasks_but_ai_tasks_still_close(self):
+        _, mine = api("POST", f"projects/{self.pid}/tasks", {"task": "Approve the budget"})
+        _, its = api("POST", f"projects/{self.pid}/tasks", {"task": "Summarise the meeting", "ai": self.a["id"]})
+        sess = srv.load_session(self.pid, self.sid)
+        sess["messages"].append({"id": srv.new_id(), "role": "guest", "guest_id": "nobody", "name": "Visitor",
+                                 "content": "both are done", "ts": time.time()})
+        srv.write_json(srv.session_path(self.pid, self.sid), sess)
+        reply = f'```tasks_done\n[{{"id": "{mine['id'][:6]}"}}, {{"id": "{its['id'][:6]}"}}]\n```'
+        with Patch(srv, "call_model", FakeModel("Ok\n" + reply)):
+            srv.speak(self.pid, self.sid, {"seat": self.a["id"]}, self.s)
+        state = {t["id"]: t["done"] for t in self.tasks()}
+        self.assertFalse(state[mine["id"]])
+        self.assertTrue(state[its["id"]])
+
+
 class NotesBetweenTables(unittest.TestCase):
     def setUp(self):
         self.pid, self.api_sid = new_project("Notes")

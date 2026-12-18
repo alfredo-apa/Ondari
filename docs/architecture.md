@@ -89,7 +89,9 @@ A guest with role `teammate` (`guests.json`: `can_edit`, `rounds_per_day`, `roun
 `teammate_rounds_left()`, keeps edits only if `can_edit`), `stop`, `task`, `note`, `commit-request` and
 `code/{folders,tree,file,changes,diff,log,commit}` (`teammate_code()`; `_inside()` keeps paths inside a linked
 folder and rejects hidden and `CODE_SKIP_DIRS` parts). `build_project_context()` lists teammates and the project's
-other tables for the AIs. Tasks carry a `for` field (a teammate's name, or empty for you).
+other tables for the AIs. Tasks carry a `for` field (a teammate's name, or empty for you); an AI's own tasks also carry `ai` (the seat id).
+`build_project_context(seat=…)` shows each AI its own list with `AI_TASKS_GUIDE`; in a tasks block `"for": "me"` or
+another seat's name makes an AI task. AI tasks can be closed by any AI, even after a guest's message.
 
 Notes: AIs write a ```` ```note ```` block (`extract_notes()`), people use `POST /api/projects/<pid>/notes`.
 `create_note()` resolves the target (`resolve_table()`: id, id prefix or exact title), adds a `role: "note"` message

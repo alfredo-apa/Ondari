@@ -788,7 +788,7 @@ function msgHTML(m){
   const s = seat(m.seat_id);
   return `<div class="msg" style="--c:${s.color}"><div class="who">${seatIcon(s)}${esc(m.name||s.name)}<span class="meta">${esc(m.model||"")}${m.tag?" · "+esc(tr(m.tag)):""}</span>${accessBadge(m)}
     <span class="tools"><button class="small ghost" onclick="copyMsg('${m.id}')">Copy</button><button class="small ghost" onclick="saveToKnowledge('${m.id}')">Save to project</button><button class="small ghost" onclick="delMsg('${m.id}')">✕</button></span></div>
-    <div class="bubble">${md(m.content)}${imagesHTML(m)}${refImagesHTML(m)}${m.tasks&&m.tasks.length?`<div class="qcard" style="margin-top:8px"><b>📋 ${tr("Tasks")}</b> <span class="hint">${tr("(added to the tasks in the Overview)")}</span>${m.tasks.map(t=>`<div>• ${t.for?`<b class="notr">${esc(t.for)}:</b> `:""}${esc(t.task)}${t.why?` <span class="hint">— ${esc(t.why)}</span>`:""}</div>`).join("")}</div>`:""}${m.notes_sent&&m.notes_sent.length?`<div class="hint" style="margin-top:6px">${m.notes_sent.map(n=>`📨 ${tr("Left a note for")} <a href="#" class="notr" onclick="openSession('${esc(n.to)}');return false">«${esc(n.to_title)}»</a>`).join("<br>")}</div>`:""}${m.tasks_done&&m.tasks_done.length?`<div class="qcard" style="margin-top:8px"><b>✅ ${tr("Closed in Your tasks")}</b>${m.tasks_done.map(t=>`<div>• <s>${esc(t.task)}</s>${t.status==="dropped"?` <span class="hint">(${tr("dropped")})</span>`:""}${t.note?` <span class="hint">— ${esc(t.note)}</span>`:""}</div>`).join("")}</div>`:""}</div>${questionsHTML(m)}${m.tag==="quick answer" && state.session.messages[state.session.messages.length-1]===m ? `<div class="row" style="margin-top:4px"><button class="small ghost" onclick="askWholeTable()">${tr("Ask the whole table")}</button></div>` : ""}</div>`;
+    <div class="bubble">${md(m.content)}${imagesHTML(m)}${refImagesHTML(m)}${m.tasks&&m.tasks.length?`<div class="qcard" style="margin-top:8px"><b>📋 ${tr("Tasks")}</b> <span class="hint">${tr("(added to the tasks in the Overview)")}</span>${m.tasks.map(t=>`<div>• ${t.for?`<b class="notr">${t.ai&&t.ai===m.seat_id?tr("Its own task"):esc(t.for)}:</b> `:""}${esc(t.task)}${t.why?` <span class="hint">— ${esc(t.why)}</span>`:""}</div>`).join("")}</div>`:""}${m.notes_sent&&m.notes_sent.length?`<div class="hint" style="margin-top:6px">${m.notes_sent.map(n=>`📨 ${tr("Left a note for")} <a href="#" class="notr" onclick="openSession('${esc(n.to)}');return false">«${esc(n.to_title)}»</a>`).join("<br>")}</div>`:""}${m.tasks_done&&m.tasks_done.length?`<div class="qcard" style="margin-top:8px"><b>✅ ${tr("Closed in Your tasks")}</b>${m.tasks_done.map(t=>`<div>• <s>${esc(t.task)}</s>${t.status==="dropped"?` <span class="hint">(${tr("dropped")})</span>`:""}${t.note?` <span class="hint">— ${esc(t.note)}</span>`:""}</div>`).join("")}</div>`:""}</div>${questionsHTML(m)}${m.tag==="quick answer" && state.session.messages[state.session.messages.length-1]===m ? `<div class="row" style="margin-top:4px"><button class="small ghost" onclick="askWholeTable()">${tr("Ask the whole table")}</button></div>` : ""}</div>`;
 }
 function accessBadge(m){
   if(!m.access || !PERM[m.access]) return "";
@@ -954,13 +954,16 @@ function doneRow(t){
 }
 function tasksHTML(){
   const ts = (state.project.overview?.user_tasks)||[], open = ts.filter(t=>!t.done), done = ts.filter(t=>t.done).slice(-15).reverse();
-  // one group for you, one per teammate (in the order they first got a task), then the recently done ones
-  const people = [""]; open.forEach(t => { if(t.for && !people.includes(t.for)) people.push(t.for); });
-  const groups = people.map(who => ({who, items: open.filter(t => (t.for||"") === who)}));
-  const many = people.length > 1 || done.length;
+  // one group for you, one per teammate (in the order they first got a task), one per AI, then the recently done ones
+  const people = [""]; open.forEach(t => { if(t.for && !t.ai && !people.includes(t.for)) people.push(t.for); });
+  const groups = people.map(who => ({who, items: open.filter(t => !t.ai && (t.for||"") === who)}));
+  const aiIds = []; open.forEach(t => { if(t.ai && !aiIds.includes(t.ai)) aiIds.push(t.ai); });
+  const aiGroups = aiIds.map(id => ({id, items: open.filter(t => t.ai === id)}));
+  const many = people.length > 1 || done.length || aiGroups.length;
   const empty = `<div class="hint">${state.project.ai_off?tr("Things you have to do in this project."):userRole()?tr("When the AIs hand you something to do, it appears here."):tr("Set your role in Settings so the AIs can work with you as a teammate.")}</div>`;
   const check = open.some(t=>!t.for) && !state.project.ai_off ? `<div class="row" style="margin:4px 0"><button class="small ghost" id="checkTasksBtn" onclick="checkTasks(this)" title="${tr("An AI reads every round table in this project and ticks off what you've already done")}">${tr("Check my tasks")}</button></div>` : "";
-  const add = `<div class="row" style="margin-top:6px"><input id="newTask" placeholder="${tr("Add a task for yourself")}" onkeydown="if(event.key==='Enter')addTask()"><button class="small" onclick="addTask()">${tr("Add")}</button></div>`;
+  const aiSeats = state.project.ai_off ? [] : state.settings.seats.filter(x=>x.enabled);
+  const add = `<div class="row" style="margin-top:6px"><input id="newTask" placeholder="${tr("Add a task")}" onkeydown="if(event.key==='Enter')addTask()">${aiSeats.length?`<select id="newTaskFor" style="width:auto;max-width:120px" title="${tr("Who it's for")}"><option value="">${tr("For me")}</option>${aiSeats.map(x=>`<option value="${esc(x.id)}" ${state.newTaskFor===x.id?"selected":""}>${esc(x.name)}</option>`).join("")}</select>`:""}<button class="small" onclick="addTask()">${tr("Add")}</button></div>`;
   let body;
   if(!many){
     body = (groups[0].items.map(taskRow).join("") || empty) + check;
@@ -970,6 +973,10 @@ function tasksHTML(){
       const title = g.who ? `<span class="notr">${esc(g.who)}</span>` : tr("You");
       const list = (g.items.map(taskRow).join("") || (g.who ? "" : empty)) + (g.who ? "" : check);
       return foldBox("tasks:"+(g.who||"me"), title, list, {tag:"h4", extra:`<span class="hint">${g.items.length} ${tr("open")}</span>`});
+    }).join("") + aiGroups.map(g => {
+      const st = seat(g.id), name = (st.name && st.name !== g.id) ? st.name : g.items[0].for;
+      return foldBox("tasks:ai:"+g.id, `${seatIcon({name, color:st.color})}<span class="notr">${esc(name)}</span> <span class="badge">${tr("AI")}</span>`,
+        g.items.map(taskRow).join(""), {tag:"h4", extra:`<span class="hint">${g.items.length} ${tr("open")}</span>`});
     }).join("") + (done.length ? foldBox("tasks:done", tr("Recently done"), done.map(doneRow).join(""), {tag:"h4", dflt:false, extra:`<span class="hint">${done.length}</span>`}) : "");
   }
   const tools = many ? `<span class="grow"></span><button class="small ghost fold-all" title="${tr("Expand all")}" onclick="foldAll('tasks:',true)">⊞</button><button class="small ghost fold-all" title="${tr("Fold all")}" onclick="foldAll('tasks:',false)">⊟</button>` : "";
@@ -983,7 +990,11 @@ async function checkTasks(btn){
 }
 async function setTask(id, patch){ await api("PUT",`projects/${state.project.id}/tasks/${id}`, patch).catch(fail); refreshProject(); }
 async function delTask(id){ await api("DELETE",`projects/${state.project.id}/tasks/${id}`).catch(fail); refreshProject(); }
-async function addTask(){ const v = $("newTask").value.trim(); if(!v) return; await api("POST",`projects/${state.project.id}/tasks`,{task:v}).catch(fail); refreshProject(); }
+async function addTask(){
+  const v = $("newTask").value.trim(); if(!v) return;
+  const ai = $("newTaskFor") ? $("newTaskFor").value : ""; state.newTaskFor = ai;
+  await api("POST",`projects/${state.project.id}/tasks`,{task:v, ai}).catch(fail); $("newTask").value = ""; refreshProject();
+}
 function renderOverview(){
   const kept = {}; document.querySelectorAll("#side input[id], #side textarea[id]").forEach(el => { if(el.value) kept[el.id] = el.value; });
   const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest("#side") ? document.activeElement.id : null;

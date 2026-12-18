@@ -23,6 +23,9 @@ All notable changes to Ondari (called Round Table before 0.14.0) are listed here
 - The Overview panel folds: click a section (Tasks, Commit requests, Notes between tables, Features, Decisions) to
   open or close it. Tasks are grouped by person (you, then each teammate) with a **Recently done** group, each
   foldable, plus **Expand all / Fold all**. Ondari remembers what you folded for each project.
+- **Each AI has its own task list.** When an AI commits to something for later, it adds it to its list; it can hand
+  work to another AI by name, works through its list in later rounds and ticks tasks off when they're done. Each AI's
+  list is a group in the Overview, and you can add tasks for an AI yourself (**Add a task** → pick the AI).
 ### Changed
 - Tasks can be for a teammate; the Overview shows whose they are.
 - The AIs are told who else is on the team and which other tables the project has.

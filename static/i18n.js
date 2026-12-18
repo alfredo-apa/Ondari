@@ -463,6 +463,7 @@
     "Only Tailscale or local-network connections are allowed.": "Solo se permiten conexiones por Tailscale o red local.",
     // teammates, notes between tables, backups (0.17)
     "You": "Tú", "Recently done": "Hechas recientemente", "Expand all": "Desplegar todo", "Fold all": "Plegar todo",
+    "AI": "IA", "Add a task": "Agregar una tarea", "Who it's for": "Para quién es", "For me": "Para mí", "Its own task": "Tarea propia",
     "AIs are off in this round table.": "Las IA están apagadas en esta mesa.",
     "The table is working…": "La mesa está trabajando…",
     "started by": "iniciada por",
