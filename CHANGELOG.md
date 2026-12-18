@@ -4,12 +4,8 @@ All notable changes to Ondari (called Round Table before 0.14.0) are listed here
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
-### Added
-- The Overview panel folds: click a section (Tasks, Commit requests, Notes between tables, Features, Decisions) to
-  open or close it. Tasks are grouped by person (you, then each teammate) with a **Recently done** group, each
-  foldable, plus **Expand all / Fold all**. Ondari remembers what you folded for each project.
 
-## [0.17.0] - 2026-12-17
+## [0.17.0] - 2026-12-18
 ### Added
 - **Teammate role** for guests: besides Viewer and Participant, a teammate can **Ask the table** (start rounds, up to
   a daily limit you set), **Stop** a round, gets their own tasks from the AIs and ticks them off, and has a role the
@@ -24,6 +20,9 @@ All notable changes to Ondari (called Round Table before 0.14.0) are listed here
   (those never start a round by themselves). Open notes are listed in the Overview.
 - **Back up repo** (Project settings → Code): saves each linked repo with its full history as a checked `.bundle`
   file in a folder you choose. Useful for projects that stay off GitHub.
+- The Overview panel folds: click a section (Tasks, Commit requests, Notes between tables, Features, Decisions) to
+  open or close it. Tasks are grouped by person (you, then each teammate) with a **Recently done** group, each
+  foldable, plus **Expand all / Fold all**. Ondari remembers what you folded for each project.
 ### Changed
 - Tasks can be for a teammate; the Overview shows whose they are.
 - The AIs are told who else is on the team and which other tables the project has.
