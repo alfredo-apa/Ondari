@@ -193,6 +193,15 @@ a.btnlike{display:inline-block;text-decoration:none;border-radius:8px;padding:6p
 .seatbadge{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;color:#fff;font-size:10px;font-weight:700;margin-right:4px}
 #sharedTop .bar{border-bottom:1px solid var(--line)}
 .msg.note .bubble{border-left-color:#e0a43a;border-left-style:solid;background:rgba(224,164,58,.07)}
+.fold-head{display:flex;align-items:center;gap:6px}
+.side h4.fold-head{font-size:12px;margin:8px 0 4px;font-weight:600}
+.fold-btn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;border-radius:6px;padding:1px 4px 1px 0}
+.fold-btn:hover{color:var(--accent)}.fold-btn:focus-visible{outline:2px solid var(--accent)}
+.fold .chev{display:inline-block;width:12px;font-size:11px;transition:transform .15s}
+.fold.closed>.fold-head .chev{transform:rotate(-90deg)}
+.fold.closed>.fold-body{display:none}
+.fold .fold .fold-body{padding-left:14px}
+.fold-all{padding:0 6px;line-height:18px}
 </style>
 </head>
 <body>
@@ -872,8 +881,8 @@ function isTeammate(gid){ return (state.guestsHere||[]).some(g=>g.id===gid && g.
 function commitReqHTML(){
   const rs = ((state.project.overview||{}).commit_requests||[]).filter(c=>c.status==="open");
   if(!rs.length) return "";
-  return `<h3>✅ ${tr("Commit requests")} <span class="hint">${rs.length}</span></h3>` + rs.map(c=>`<div class="gcard"><div><b class="notr">${esc(c.by)}</b>: <span class="notr">${esc(c.message)}</span></div>${c.note?`<div class="hint notr">${esc(c.note)}</div>`:""}
-    <div class="row" style="margin-top:4px"><span class="hint grow">${new Date(c.at*1000).toLocaleString()}</span><button class="small" onclick="setCommitReq('${c.id}','dismissed')">${tr("Dismiss")}</button><button class="small primary" onclick="commitForRequest('${c.id}')">${tr("Review & commit")}</button></div></div>`).join("");
+  return foldBox("sec:commits", `✅ ${tr("Commit requests")} <span class="hint">${rs.length}</span>`, rs.map(c=>`<div class="gcard"><div><b class="notr">${esc(c.by)}</b>: <span class="notr">${esc(c.message)}</span></div>${c.note?`<div class="hint notr">${esc(c.note)}</div>`:""}
+    <div class="row" style="margin-top:4px"><span class="hint grow">${new Date(c.at*1000).toLocaleString()}</span><button class="small" onclick="setCommitReq('${c.id}','dismissed')">${tr("Dismiss")}</button><button class="small primary" onclick="commitForRequest('${c.id}')">${tr("Review & commit")}</button></div></div>`).join(""));
 }
 async function setCommitReq(id, status){ await api("PUT",`projects/${state.project.id}/commit-requests/${id}`,{status}).catch(fail); refreshProject(); }
 async function commitForRequest(id){
@@ -886,8 +895,8 @@ async function commitForRequest(id){
 function boardHTML(){
   const ns = (state.project.notes||[]).filter(n=>n && typeof n==="object" && !n.done).slice(-12).reverse();
   if(!ns.length) return "";
-  return `<h3>📨 ${tr("Notes between tables")} <span class="hint">${ns.length} ${tr("open")}</span></h3>` + ns.map(n=>`<div class="feat"><input type="checkbox" style="width:auto" title="${tr("Mark as handled")}" onchange="setNote('${n.id}',true)">
-    <span class="n"><span class="hint notr">«${esc(n.from_title||"?")}» → </span><a href="#" class="notr" onclick="openSession('${esc(n.to)}');return false">«${esc(n.to_title)}»</a>: <span class="notr">${esc(n.text.length>140?n.text.slice(0,140)+"…":n.text)}</span> <span class="hint">· ${n.by_kind==="user"?tr("you"):esc(n.by)}</span></span></div>`).join("");
+  return foldBox("sec:notes", `📨 ${tr("Notes between tables")} <span class="hint">${ns.length} ${tr("open")}</span>`, ns.map(n=>`<div class="feat"><input type="checkbox" style="width:auto" title="${tr("Mark as handled")}" onchange="setNote('${n.id}',true)">
+    <span class="n"><span class="hint notr">«${esc(n.from_title||"?")}» → </span><a href="#" class="notr" onclick="openSession('${esc(n.to)}');return false">«${esc(n.to_title)}»</a>: <span class="notr">${esc(n.text.length>140?n.text.slice(0,140)+"…":n.text)}</span> <span class="hint">· ${n.by_kind==="user"?tr("you"):esc(n.by)}</span></span></div>`).join(""));
 }
 async function setNote(id, done){ await api("PUT",`projects/${state.project.id}/notes/${id}`,{done}).catch(fail); refreshProject(); }
 async function openNote(){
@@ -919,14 +928,52 @@ async function backupRepo(btn){
   }catch(e){ fail(e); }
   btn.disabled = false; btn.textContent = label;
 }
+// Folding: groups in the side panel open and close with a click, remembered per project in this browser.
+const FOLD_KEY = "ondari-fold";
+function foldState(){ if(!state.fold){ try{ state.fold = JSON.parse(localStorage.getItem(FOLD_KEY)||"{}"); }catch(e){ state.fold = {}; } } return state.fold; }
+function isOpen(key, dflt=true){ const v = foldState()[state.project.id+":"+key]; return v === undefined ? dflt : v; }
+function setOpen(key, open){ const f = foldState(); f[state.project.id+":"+key] = open; try{ localStorage.setItem(FOLD_KEY, JSON.stringify(f)); }catch(e){} }
+function toggleFold(key, el){
+  const box = el.closest(".fold"), open = box.classList.toggle("closed") === false;
+  setOpen(key, open); el.setAttribute("aria-expanded", open);
+}
+// head: the clickable title; extra: buttons on the right that don't fold it
+function foldBox(key, head, body, {dflt=true, tag="h3", extra=""}={}){
+  const open = isOpen(key, dflt), k = esc(key);
+  return `<div class="fold ${open?"":"closed"}" data-fold="${k}"><${tag} class="fold-head"><button class="fold-btn" aria-expanded="${open}" onclick="toggleFold('${k}', this)"><span class="chev">▾</span>${head}</button>${extra}</${tag}><div class="fold-body">${body}</div></div>`;
+}
+function foldAll(prefix, open){
+  document.querySelectorAll(`#side .fold[data-fold^="${prefix}"]`).forEach(b => { b.classList.toggle("closed", !open); setOpen(b.dataset.fold, open);
+    const btn = b.querySelector(".fold-btn"); btn && btn.setAttribute("aria-expanded", open); });
+}
+function taskRow(t){
+  return `<div class="feat"><input type="checkbox" style="width:auto" onchange="setTask('${t.id}',{done:true})"><span class="n" title="${esc(t.why||"")}">${esc(t.task)} <span class="hint">· ${esc(t.by||"")}</span></span><button class="small ghost" onclick="delTask('${t.id}')">✕</button></div>`;
+}
+function doneRow(t){
+  return `<div class="feat" style="opacity:.6"><input type="checkbox" checked style="width:auto" onchange="setTask('${t.id}',{done:false})" title="${tr("Untick to reopen")}"><span class="n">${t.for?`<span class="badge notr">${esc(t.for)}</span> `:""}<s>${esc(t.task)}</s>${t.done_by&&t.done_by!=="You"?` <span class="hint">· ${t.status==="dropped"?tr("dropped by"):tr("closed by")} ${esc(t.done_by)}${t.done_note?` — ${esc(t.done_note)}`:""}</span>`:""}</span></div>`;
+}
 function tasksHTML(){
-  const ts = (state.project.overview?.user_tasks)||[], open = ts.filter(t=>!t.done), done = ts.filter(t=>t.done).slice(-5).reverse();
-  return `<h3>${tr(ts.some(t=>t.for)?"Tasks":"Your tasks")} <span class="hint">${userRole()?esc(tr(userRole())):""}${open.length?` · ${open.length} ${tr("open")}`:""}</span></h3>
-    ${open.map(t=>`<div class="feat"><input type="checkbox" style="width:auto" onchange="setTask('${t.id}',{done:true})"><span class="n" title="${esc(t.why||"")}">${t.for?`<span class="badge notr">${esc(t.for)}</span> `:""}${esc(t.task)} <span class="hint">· ${esc(t.by||"")}</span></span><button class="small ghost" onclick="delTask('${t.id}')">✕</button></div>`).join("")
-      || `<div class="hint">${state.project.ai_off?tr("Things you have to do in this project."):userRole()?tr("When the AIs hand you something to do, it appears here."):tr("Set your role in Settings so the AIs can work with you as a teammate.")}</div>`}
-    ${open.length && !state.project.ai_off ? `<div class="row" style="margin:4px 0"><button class="small ghost" id="checkTasksBtn" onclick="checkTasks(this)" title="${tr("An AI reads every round table in this project and ticks off what you've already done")}">${tr("Check my tasks")}</button></div>` : ""}
-    ${done.map(t=>`<div class="feat" style="opacity:.6"><input type="checkbox" checked style="width:auto" onchange="setTask('${t.id}',{done:false})" title="${tr("Untick to reopen")}"><span class="n"><s>${esc(t.task)}</s>${t.done_by&&t.done_by!=="You"?` <span class="hint">· ${t.status==="dropped"?tr("dropped by"):tr("closed by")} ${esc(t.done_by)}${t.done_note?` — ${esc(t.done_note)}`:""}</span>`:""}</span></div>`).join("")}
-    <div class="row" style="margin-top:6px"><input id="newTask" placeholder="${tr("Add a task for yourself")}" onkeydown="if(event.key==='Enter')addTask()"><button class="small" onclick="addTask()">${tr("Add")}</button></div>`;
+  const ts = (state.project.overview?.user_tasks)||[], open = ts.filter(t=>!t.done), done = ts.filter(t=>t.done).slice(-15).reverse();
+  // one group for you, one per teammate (in the order they first got a task), then the recently done ones
+  const people = [""]; open.forEach(t => { if(t.for && !people.includes(t.for)) people.push(t.for); });
+  const groups = people.map(who => ({who, items: open.filter(t => (t.for||"") === who)}));
+  const many = people.length > 1 || done.length;
+  const empty = `<div class="hint">${state.project.ai_off?tr("Things you have to do in this project."):userRole()?tr("When the AIs hand you something to do, it appears here."):tr("Set your role in Settings so the AIs can work with you as a teammate.")}</div>`;
+  const check = open.some(t=>!t.for) && !state.project.ai_off ? `<div class="row" style="margin:4px 0"><button class="small ghost" id="checkTasksBtn" onclick="checkTasks(this)" title="${tr("An AI reads every round table in this project and ticks off what you've already done")}">${tr("Check my tasks")}</button></div>` : "";
+  const add = `<div class="row" style="margin-top:6px"><input id="newTask" placeholder="${tr("Add a task for yourself")}" onkeydown="if(event.key==='Enter')addTask()"><button class="small" onclick="addTask()">${tr("Add")}</button></div>`;
+  let body;
+  if(!many){
+    body = (groups[0].items.map(taskRow).join("") || empty) + check;
+  } else {
+    body = groups.map(g => {
+      if(!g.who && !g.items.length && people.length > 1) return "";
+      const title = g.who ? `<span class="notr">${esc(g.who)}</span>` : tr("You");
+      const list = (g.items.map(taskRow).join("") || (g.who ? "" : empty)) + (g.who ? "" : check);
+      return foldBox("tasks:"+(g.who||"me"), title, list, {tag:"h4", extra:`<span class="hint">${g.items.length} ${tr("open")}</span>`});
+    }).join("") + (done.length ? foldBox("tasks:done", tr("Recently done"), done.map(doneRow).join(""), {tag:"h4", dflt:false, extra:`<span class="hint">${done.length}</span>`}) : "");
+  }
+  const tools = many ? `<span class="grow"></span><button class="small ghost fold-all" title="${tr("Expand all")}" onclick="foldAll('tasks:',true)">⊞</button><button class="small ghost fold-all" title="${tr("Fold all")}" onclick="foldAll('tasks:',false)">⊟</button>` : "";
+  return foldBox("sec:tasks", `${tr(people.length>1?"Tasks":"Your tasks")} <span class="hint">${userRole()?esc(tr(userRole())):""}${open.length?` · ${open.length} ${tr("open")}`:""}</span>`, body + add, {extra: tools});
 }
 async function checkTasks(btn){
   btn.disabled = true; btn.textContent = tr("Reading the round tables…");
@@ -956,12 +1003,11 @@ function _renderOverview(){
     ${tasksHTML()}
     ${commitReqHTML()}
     ${boardHTML()}
-    <h3>${tr("Features")} <span class="hint">${feats.length ? `<span class="st-done">${counts.done} ${tr("done")}</span> · <span class="st-in_progress">${counts.in_progress} ${tr("in progress")}</span> · ${counts.planned} ${tr("planned")}` : ""}</span></h3>
+    ${foldBox("sec:features", `${tr("Features")} <span class="hint">${feats.length ? `<span class="st-done">${counts.done} ${tr("done")}</span> · <span class="st-in_progress">${counts.in_progress} ${tr("in progress")}</span> · ${counts.planned} ${tr("planned")}` : ""}</span>`, `
     ${feats.map((f,i)=>`<div class="feat"><select class="st-${f.status||"planned"}" onchange="setFeat(${i},{status:this.value})">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${k===(f.status||"planned")?"selected":""}>${tr(v)}</option>`).join("")}</select>
       <span class="n"><input value="${esc(f.name)}" title="${esc(f.notes||"")}" onchange="setFeat(${i},{name:this.value})"></span><button class="small ghost" onclick="delFeat(${i})">✕</button></div>`).join("") || `<div class="hint">${tr("No features yet.")}</div>`}
-    <div class="row" style="margin-top:6px"><input id="newFeat" placeholder="${tr("New feature")}" onkeydown="if(event.key==='Enter')addFeat()"><button class="small" onclick="addFeat()">${tr("Add")}</button></div>
-    <h3>${tr("Decisions")} <span class="hint">(${decs.length})</span></h3>
-    ${decs.slice().reverse().map(d=>`<div class="dec"><div>${esc(d.q)}</div><div><b>→ ${esc(d.a)}</b> <span class="hint">${d.asked_by?esc(d.asked_by)+" · ":""}${new Date((d.at||0)*1000).toLocaleDateString()}</span> <button class="small ghost" onclick="delDec('${esc(d.id||"")}')" title="${tr("Remove: the AIs may ask again")}">✕</button></div></div>`).join("") || `<div class="hint">${tr(p.ai_off ? "No decisions recorded yet." : "Decisions you make when the AIs ask you appear here, and every round follows them.")}</div>`}
+    <div class="row" style="margin-top:6px"><input id="newFeat" placeholder="${tr("New feature")}" onkeydown="if(event.key==='Enter')addFeat()"><button class="small" onclick="addFeat()">${tr("Add")}</button></div>`)}
+    ${foldBox("sec:decisions", `${tr("Decisions")} <span class="hint">(${decs.length})</span>`, `${decs.slice().reverse().map(d=>`<div class="dec"><div>${esc(d.q)}</div><div><b>→ ${esc(d.a)}</b> <span class="hint">${d.asked_by?esc(d.asked_by)+" · ":""}${new Date((d.at||0)*1000).toLocaleDateString()}</span> <button class="small ghost" onclick="delDec('${esc(d.id||"")}')" title="${tr("Remove: the AIs may ask again")}">✕</button></div></div>`).join("") || `<div class="hint">${tr(p.ai_off ? "No decisions recorded yet." : "Decisions you make when the AIs ask you appear here, and every round follows them.")}</div>`}`)}
     ${quickCode()}
     <div class="hint ai-proj" style="margin-top:10px">${tr("The AIs see this overview and your decisions in every round.")}</div>`;
 }

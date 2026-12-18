@@ -155,6 +155,10 @@ tasks show who closed them and why. Untick one to reopen it. A guest can't close
 **Team roles** (Project settings → General) give each AI a focus, for example *Claude: builder* and *ChatGPT:
 reviewer*. Every AI sees the whole team's roles, and Team up uses them when splitting the work.
 
+The tasks in the Overview are grouped by person: yours first, then each teammate's, then **Recently done**. Click a
+group's name to fold or unfold it, or use ⊞ / ⊟ to expand or fold them all. Every section of the Overview folds the
+same way, and Ondari remembers what you folded for each project.
+
 ## Notes between tables
 
 Round tables of the same project can pass short messages to each other, so a decision in one table reaches the

@@ -4,6 +4,10 @@ All notable changes to Ondari (called Round Table before 0.14.0) are listed here
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- The Overview panel folds: click a section (Tasks, Commit requests, Notes between tables, Features, Decisions) to
+  open or close it. Tasks are grouped by person (you, then each teammate) with a **Recently done** group, each
+  foldable, plus **Expand all / Fold all**. Ondari remembers what you folded for each project.
 
 ## [0.17.0] - 2026-12-17
 ### Added
